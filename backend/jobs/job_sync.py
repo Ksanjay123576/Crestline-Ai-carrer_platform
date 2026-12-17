@@ -415,25 +415,27 @@ def normalize_jooble(item):
     }
 
 
-def save_provider_jobs(provider, items):
+NORMALIZERS = {
+    "adzuna": normalize_adzuna,
+    "jooble": normalize_jooble,
+}
 
-    normalizers = {
-        "adzuna": normalize_adzuna,
-        "jooble": normalize_jooble,
-    }
 
-    if provider not in normalizers:
+def prepare_provider_jobs(provider, items):
+    """
+    Validate and normalize provider items without touching the database.
+    Returns (prepared_items, skipped_old_count).
+    """
+    if provider not in NORMALIZERS:
         raise ValueError(f"Unsupported provider: {provider}")
 
-    created_count = 0
-    updated_count = 0
-    fetched_count = 0
+    normalize = NORMALIZERS[provider]
+    cutoff = timezone.now() - timedelta(days=settings.JOB_MAX_AGE_DAYS)
+    prepared = []
     skipped_old = 0
 
-    cutoff = timezone.now() - timedelta(days=settings.JOB_MAX_AGE_DAYS)
-
     for item in items:
-        data = normalizers[provider](item)
+        data = normalize(item)
 
         if (
             not data["external_id"]
@@ -452,54 +454,236 @@ def save_provider_jobs(provider, items):
             description=data["description"],
             employment_type=data["employment_type"],
         )
+        prepared.append(data)
 
-        fetched_count += 1
+    return prepared, skipped_old
 
-        defaults = {
+
+OPTIONAL_TEXT_FIELDS = (
+    "company_name",
+    "location",
+    "description",
+    "employment_type",
+    "source_site",
+)
+
+
+def build_existing_job_updates(existing, data, fetched_at):
+    """
+    Merge a provider response into an existing job.
+
+    Missing or blank optional values keep the stored value, so a thinner
+    response from a provider does not erase useful information. A valid
+    replacement apply_url is always stored.
+    """
+    updates = {
+        "title": data["title"],
+        "apply_url": data["apply_url"],
+        "is_active": True,
+        "last_seen_at": fetched_at,
+    }
+
+    for field in OPTIONAL_TEXT_FIELDS:
+        value = data.get(field)
+        if value:
+            updates[field] = value
+
+    if data.get("posted_at") is not None:
+        updates["posted_at"] = data["posted_at"]
+
+    salary_min = data.get("salary_min")
+    salary_max = data.get("salary_max")
+
+    if salary_min is not None:
+        updates["salary_min"] = salary_min
+    if salary_max is not None:
+        updates["salary_max"] = salary_max
+
+    # Only touch salary metadata when the response actually carries salary.
+    if salary_min is not None or salary_max is not None:
+        if data.get("currency"):
+            updates["currency"] = data["currency"]
+        updates["salary_is_estimated"] = data.get(
+            "salary_is_estimated", False
+        )
+
+    updates["experience_level"] = classify_experience_level(
+        title=updates["title"],
+        description=updates.get("description", existing.description),
+        employment_type=updates.get(
+            "employment_type", existing.employment_type
+        ),
+    )
+
+    return updates
+
+
+def save_provider_jobs(provider, items):
+    prepared, skipped_old = prepare_provider_jobs(provider, items)
+
+    created_count = 0
+    updated_count = 0
+
+    for data in prepared:
+        fetched_at = timezone.now()
+        existing = (
+            Job.objects
+            .filter(source=provider, external_id=data["external_id"])
+            .first()
+        )
+
+        if existing is not None:
+            updates = build_existing_job_updates(existing, data, fetched_at)
+            for field, value in updates.items():
+                setattr(existing, field, value)
+            existing.save()
+            updated_count += 1
+            continue
+
+        create_values = {
             key: value
             for key, value in data.items()
             if key not in ("source", "external_id")
         }
-
-        defaults.update({
+        create_values.update({
             "is_active": True,
-            "last_seen_at": timezone.now(),
+            "last_seen_at": fetched_at,
         })
 
-        _, created = Job.objects.update_or_create(
+        Job.objects.create(
             source=provider,
             external_id=data["external_id"],
-            defaults=defaults,
+            **create_values,
         )
-
-        if created:
-            created_count += 1
-        else:
-            updated_count += 1
+        created_count += 1
 
     return {
-        "fetched": fetched_count,
+        "fetched": len(prepared),
         "created": created_count,
         "updated": updated_count,
         "skipped_old": skipped_old,
     }
 
 
-def expire_stale_jobs(days=None):
+def preview_provider_jobs(provider, items, pending_creates=None):
     """
-    Mark jobs inactive when no sync has seen them for `days` days.
-    Rows are kept (applications may refer to them); they are only hidden.
-    Returns the number of jobs deactivated.
+    Report what save_provider_jobs would do for these items without writing.
+    `pending_creates` tracks external ids that earlier searches in the same
+    dry run would already have created, so repeated results count as updates.
+    """
+    prepared, skipped_old = prepare_provider_jobs(provider, items)
+    external_ids = [data["external_id"] for data in prepared]
+
+    existing_ids = set()
+    if external_ids:
+        existing_ids = set(
+            Job.objects
+            .filter(source=provider, external_id__in=external_ids)
+            .values_list("external_id", flat=True)
+        )
+
+    new_ids = pending_creates if pending_creates is not None else set()
+    created_count = 0
+    updated_count = 0
+
+    for external_id in external_ids:
+        if external_id in existing_ids or external_id in new_ids:
+            updated_count += 1
+        else:
+            created_count += 1
+            new_ids.add(external_id)
+
+    return {
+        "fetched": len(prepared),
+        "created": created_count,
+        "updated": updated_count,
+        "skipped_old": skipped_old,
+        "external_ids": external_ids,
+    }
+
+
+def stale_jobs_queryset(days=None, provider=None, refreshed_ids=None):
+    """
+    Active jobs that have not been seen within `days`.
+    Optionally limited to one provider, or excluding jobs that a dry run
+    predicts would be refreshed.
     """
     days = settings.JOB_EXPIRY_DAYS if days is None else days
     cutoff = timezone.now() - timedelta(days=days)
 
-    return (
+    queryset = (
         Job.objects
         .filter(is_active=True)
         .filter(
             Q(last_seen_at__lt=cutoff)
             | Q(last_seen_at__isnull=True, created_at__lt=cutoff)
         )
+    )
+
+    if provider:
+        queryset = queryset.filter(source=provider)
+
+    if refreshed_ids:
+        queryset = queryset.exclude(external_id__in=list(refreshed_ids))
+
+    return queryset
+
+
+def expiry_plan(provider=None, days=None, max_percent=None, refreshed_ids=None):
+    """Calculate what an expiry run would do, without changing any rows."""
+    days = settings.JOB_EXPIRY_DAYS if days is None else days
+    max_percent = (
+        settings.JOB_EXPIRY_MAX_PERCENT
+        if max_percent is None
+        else max_percent
+    )
+
+    active = Job.objects.filter(is_active=True)
+    if provider:
+        active = active.filter(source=provider)
+    active_count = active.count()
+
+    candidates = stale_jobs_queryset(
+        days=days,
+        provider=provider,
+        refreshed_ids=refreshed_ids,
+    )
+    candidate_count = candidates.count()
+
+    percent = (candidate_count * 100.0 / active_count) if active_count else 0.0
+    exceeds_threshold = (
+        active_count > 0
+        and candidate_count * 100 > active_count * max_percent
+    )
+
+    return {
+        "provider": provider,
+        "days": days,
+        "max_percent": max_percent,
+        "active_count": active_count,
+        "candidate_count": candidate_count,
+        "percent": percent,
+        "exceeds_threshold": exceeds_threshold,
+    }
+
+
+def expire_stale_jobs(days=None, provider=None, force=False, max_percent=None):
+    """
+    Mark jobs inactive when no sync has seen them for `days` days.
+    Rows are kept (applications may refer to them); they are only hidden.
+    Refuses to deactivate more than `max_percent` of a provider's active jobs
+    unless `force=True`. Returns the number of jobs deactivated.
+    """
+    plan = expiry_plan(
+        provider=provider,
+        days=days,
+        max_percent=max_percent,
+    )
+
+    if plan["exceeds_threshold"] and not force:
+        return 0
+
+    return (
+        stale_jobs_queryset(days=plan["days"], provider=provider)
         .update(is_active=False)
     )

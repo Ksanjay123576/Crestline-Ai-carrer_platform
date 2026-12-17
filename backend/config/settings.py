@@ -365,14 +365,36 @@ ADZUNA_APP_ID = os.getenv("ADZUNA_APP_ID", "")
 ADZUNA_APP_KEY = os.getenv("ADZUNA_APP_KEY", "")
 ADZUNA_COUNTRY = os.getenv("ADZUNA_COUNTRY", "in")
 
+def _int_env(name, default):
+    raw = os.getenv(name, "")
+    raw = (raw or "").strip()
+
+    if not raw:
+        return default
+
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
 # Jobs older than this are not stored or shown (days since posted).
-JOB_MAX_AGE_DAYS = int(os.getenv("JOB_MAX_AGE_DAYS", "60"))
+JOB_MAX_AGE_DAYS = _int_env("JOB_MAX_AGE_DAYS", 60)
 
 # Jobs not seen by any sync for this many days are marked inactive.
-JOB_EXPIRY_DAYS = int(os.getenv("JOB_EXPIRY_DAYS", "14"))
+JOB_EXPIRY_DAYS = _int_env("JOB_EXPIRY_DAYS", 30)
+
+# A sync may not deactivate more than this share (%) of a provider's active
+# jobs unless --force-expire is given.
+JOB_EXPIRY_MAX_PERCENT = _int_env("JOB_EXPIRY_MAX_PERCENT", 25)
+
 
 def _csv_env(name, default):
-    raw = os.getenv(name, default)
+    raw = os.getenv(name)
+
+    if raw is None or not raw.strip():
+        raw = default
+
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 

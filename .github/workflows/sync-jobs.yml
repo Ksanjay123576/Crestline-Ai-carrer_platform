@@ -26,7 +26,10 @@ jobs:
       ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
       ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
       JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
-      JOB_SYNC_KEYWORDS: ${{ vars.JOB_SYNC_KEYWORDS }}
+      # Fallback keeps an undefined repository variable from producing zero
+      # searches. These defaults match backend/config/settings.py.
+      JOB_SYNC_KEYWORDS: "${{ vars.JOB_SYNC_KEYWORDS || 'Python Developer fresher,Junior Django Developer,Django Developer' }}"
+      JOB_SYNC_LOCATIONS: "${{ vars.JOB_SYNC_LOCATIONS || 'India' }}"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

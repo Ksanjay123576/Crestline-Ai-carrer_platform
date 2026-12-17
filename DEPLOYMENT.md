@@ -95,7 +95,7 @@ In your repository: *Settings -> Secrets and variables -> Actions*.
 Secrets: `DJANGO_SECRET_KEY` (any long random text), `DB_NAME`, `DB_USER`,
 `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_API_KEY`.
 
-Variable (optional): `JOB_SYNC_KEYWORDS`, comma separated.
+Variable (optional): `JOB_SYNC_KEYWORDS` and `JOB_SYNC_LOCATIONS`, comma separated. If either is unset, the defaults in `backend/config/settings.py` are used.
 
 Then open the *Actions* tab -> *Sync jobs* -> *Run workflow* once to test it.
 It then runs every day at 04:00 India time.

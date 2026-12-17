@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
@@ -7,8 +8,10 @@ from jobs.job_sync import (
     classify_experience_level,
     clean_text,
     expire_stale_jobs,
+    expiry_plan,
     normalize_adzuna,
     normalize_jooble,
+    preview_provider_jobs,
     save_provider_jobs,
 )
 from jobs.models import Job
@@ -161,12 +164,114 @@ class SaveProviderJobsTests(TestCase):
         with self.assertRaises(ValueError):
             save_provider_jobs("linkedin", [])
 
+    def test_update_preserves_salary_when_provider_omits_it(self):
+        save_provider_jobs("adzuna", [adzuna_item(
+            salary_min=500000, salary_max=800000,
+            salary_is_predicted="1",
+        )])
+
+        save_provider_jobs("adzuna", [adzuna_item(
+            title="Senior Python Developer",
+        )])
+
+        job = Job.objects.get()
+        self.assertEqual(job.title, "Senior Python Developer")
+        self.assertEqual(job.salary_min, Decimal("500000"))
+        self.assertEqual(job.salary_max, Decimal("800000"))
+        self.assertTrue(job.salary_is_estimated)
+        self.assertEqual(job.currency, "INR")
+
+    def test_update_replaces_salary_when_provider_provides_new_values(self):
+        save_provider_jobs("adzuna", [adzuna_item(
+            salary_min=500000, salary_max=800000,
+            salary_is_predicted="1",
+        )])
+
+        save_provider_jobs("adzuna", [adzuna_item(
+            salary_min=600000, salary_max=900000,
+            salary_is_predicted="0",
+        )])
+
+        job = Job.objects.get()
+        self.assertEqual(job.salary_min, Decimal("600000"))
+        self.assertEqual(job.salary_max, Decimal("900000"))
+        self.assertFalse(job.salary_is_estimated)
+
+    def test_update_preserves_missing_salary_bound(self):
+        save_provider_jobs("adzuna", [adzuna_item(
+            salary_min=500000, salary_max=800000,
+        )])
+
+        save_provider_jobs("adzuna", [adzuna_item(
+            salary_min=600000, salary_max=None,
+        )])
+
+        job = Job.objects.get()
+        self.assertEqual(job.salary_min, Decimal("600000"))
+        self.assertEqual(job.salary_max, Decimal("800000"))
+
+    def test_update_preserves_description_and_experience_when_new_is_blank(self):
+        save_provider_jobs("adzuna", [adzuna_item(
+            description="Freshers can apply. Python role.",
+        )])
+
+        save_provider_jobs("adzuna", [adzuna_item(description="")])
+
+        job = Job.objects.get()
+        self.assertEqual(job.description, "Freshers can apply. Python role.")
+        self.assertEqual(job.experience_level, "fresher")
+
+    def test_update_preserves_blank_optional_text_fields(self):
+        save_provider_jobs("jooble", [jooble_item(type="Full-time")])
+
+        save_provider_jobs("jooble", [jooble_item(
+            company="",
+            location="",
+            snippet="",
+            source="",
+            type="",
+            updated="",
+        )])
+
+        job = Job.objects.get()
+        self.assertEqual(job.company_name, "Beta")
+        self.assertEqual(job.location, "Remote")
+        self.assertEqual(job.description, "Django REST")
+        self.assertEqual(job.source_site, "example-board.com")
+        self.assertEqual(job.employment_type, "Full-time")
+        self.assertIsNotNone(job.posted_at)
+
+    def test_valid_replacement_url_is_stored_while_blank_fields_are_preserved(self):
+        save_provider_jobs("jooble", [jooble_item()])
+
+        save_provider_jobs("jooble", [jooble_item(
+            link="https://in.jooble.org/jdp/556",
+            company="",
+            snippet="",
+        )])
+
+        job = Job.objects.get()
+        self.assertEqual(job.apply_url, "https://in.jooble.org/jdp/556")
+        self.assertEqual(job.company_name, "Beta")
+        self.assertEqual(job.description, "Django REST")
+
+    def test_invalid_or_missing_url_does_not_overwrite_existing_apply_url(self):
+        save_provider_jobs("jooble", [jooble_item()])
+
+        save_provider_jobs("jooble", [jooble_item(link="javascript:alert(1)")])
+        save_provider_jobs("jooble", [jooble_item(link="")])
+
+        self.assertEqual(
+            Job.objects.get().apply_url,
+            "https://in.jooble.org/jdp/555",
+        )
+
 
 class ExpiryTests(TestCase):
 
-    def make(self, external_id, last_seen_days_ago):
+    def make(self, external_id, last_seen_days_ago, source="adzuna"):
         job = Job.objects.create(
-            source="adzuna", external_id=external_id, title="Dev",
+            source=source, external_id=external_id, title="Dev",
             apply_url="https://example.com/x",
             last_seen_at=timezone.now() - timedelta(days=last_seen_days_ago),
         )
@@ -176,7 +281,7 @@ class ExpiryTests(TestCase):
         stale = self.make("stale", 30)
         fresh = self.make("fresh", 1)
 
-        count = expire_stale_jobs(days=14)
+        count = expire_stale_jobs(days=14, force=True)
 
         stale.refresh_from_db()
         fresh.refresh_from_db()
@@ -186,9 +291,120 @@ class ExpiryTests(TestCase):
 
     def test_reappearing_job_is_reactivated(self):
         job = self.make("back", 30)
-        expire_stale_jobs(days=14)
+        expire_stale_jobs(days=14, force=True)
 
         save_provider_jobs("adzuna", [adzuna_item(id="back")])
 
         job.refresh_from_db()
         self.assertTrue(job.is_active)
+
+    def test_expiry_can_be_limited_to_one_provider(self):
+        adzuna = self.make("a-stale", 45, source="adzuna")
+        jooble = self.make("j-stale", 45, source="jooble")
+
+        count = expire_stale_jobs(days=30, provider="adzuna", force=True)
+
+        adzuna.refresh_from_db()
+        jooble.refresh_from_db()
+        self.assertEqual(count, 1)
+        self.assertFalse(adzuna.is_active)
+        self.assertTrue(jooble.is_active)
+
+    def test_expiry_plan_reports_counts_and_percentage(self):
+        stale = self.make("stale", 45)
+        fresh_one = self.make("fresh-1", 1)
+        fresh_two = self.make("fresh-2", 1)
+
+        plan = expiry_plan(provider="adzuna", days=30, max_percent=25)
+
+        self.assertEqual(plan["active_count"], 3)
+        self.assertEqual(plan["candidate_count"], 1)
+        self.assertAlmostEqual(plan["percent"], 33.333, places=2)
+        self.assertTrue(plan["exceeds_threshold"])
+        self.assertTrue(stale.is_active)
+        self.assertTrue(fresh_one.is_active)
+        self.assertTrue(fresh_two.is_active)
+
+    def test_candidate_over_threshold_is_not_expired_without_force(self):
+        stale = self.make("stale", 45)
+        self.make("fresh-1", 1)
+        self.make("fresh-2", 1)
+
+        count = expire_stale_jobs(days=30, provider="adzuna")
+
+        stale.refresh_from_db()
+        self.assertEqual(count, 0)
+        self.assertTrue(stale.is_active)
+
+    def test_candidate_within_threshold_is_expired_without_force(self):
+        stale = self.make("stale", 45)
+        for index in range(4):
+            self.make(f"fresh-{index}", 1)
+
+        count = expire_stale_jobs(days=30, provider="adzuna")
+
+        stale.refresh_from_db()
+        self.assertEqual(count, 1)
+        self.assertFalse(stale.is_active)
+
+    def test_plan_ignores_jobs_that_a_dry_run_would_refresh(self):
+        stale = self.make("would-refresh", 45)
+        self.make("fresh-1", 1)
+        self.make("fresh-2", 1)
+
+        plan = expiry_plan(
+            provider="adzuna",
+            days=30,
+            max_percent=25,
+            refreshed_ids={"would-refresh"},
+        )
+
+        self.assertEqual(plan["candidate_count"], 0)
+        self.assertFalse(plan["exceeds_threshold"])
+        self.assertTrue(stale.is_active)
+
+
+class PreviewProviderJobsTests(TestCase):
+
+    def test_preview_counts_create_and_update_without_writing(self):
+        existing = Job.objects.create(
+            source="adzuna",
+            external_id="100",
+            title="Existing title",
+            apply_url="https://www.adzuna.in/details/100",
+            posted_at=timezone.now() - timedelta(days=2),
+            last_seen_at=timezone.now() - timedelta(days=2),
+        )
+
+        first = preview_provider_jobs("adzuna", [adzuna_item(id="100")])
+        second = preview_provider_jobs(
+            "adzuna",
+            [adzuna_item(id="200"), adzuna_item(id="100")],
+        )
+
+        existing.refresh_from_db()
+        self.assertEqual(first["updated"], 1)
+        self.assertEqual(first["created"], 0)
+        self.assertEqual(second["created"], 1)
+        self.assertEqual(second["updated"], 1)
+        self.assertEqual(Job.objects.count(), 1)
+        self.assertEqual(existing.title, "Existing title")
+
+    def test_preview_tracks_jobs_already_planned_as_creates(self):
+        pending_creates = set()
+
+        first = preview_provider_jobs(
+            "adzuna",
+            [adzuna_item(id="300")],
+            pending_creates=pending_creates,
+        )
+        second = preview_provider_jobs(
+            "adzuna",
+            [adzuna_item(id="300")],
+            pending_creates=pending_creates,
+        )
+
+        self.assertEqual(first["created"], 1)
+        self.assertEqual(second["updated"], 1)
+        self.assertEqual(second["created"], 0)
+        self.assertEqual(Job.objects.count(), 0)
