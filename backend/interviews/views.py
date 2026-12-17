@@ -1,4 +1,5 @@
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -20,7 +21,14 @@ from .serializers import (
     InterviewSessionDetailSerializer
 )
 
-from .services import evaluate_interview
+from .services import EvaluationServiceError, evaluate_interview
+from .throttles import VoiceTranscribeRateThrottle
+from .transcription import (
+    EmptyTranscriptError,
+    VoiceTranscriptionError,
+    normalize_audio_mime,
+    transcribe_audio,
+)
 
 
 class InterviewQuestionListView(generics.ListAPIView):
@@ -244,6 +252,103 @@ class SubmitInterviewAnswerView(APIView):
         )
 
 
+class TranscribeVoiceAnswerView(APIView):
+    """
+    Transcribe one recorded answer for an active interview question.
+
+    The transcript is returned for the candidate to review and edit; it
+    is not saved as their answer automatically. Audio is not stored.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [VoiceTranscribeRateThrottle]
+
+    def post(self, request, pk, response_id):
+
+        session = InterviewSession.objects.filter(
+            pk=pk,
+            user=request.user,
+        ).first()
+
+        if not session:
+            return Response(
+                {"detail": "Interview session not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if session.status != "in_progress":
+            raise ValidationError({
+                "detail": "This interview is not currently active."
+            })
+
+        interview_response = InterviewResponse.objects.filter(
+            pk=response_id,
+            session=session,
+        ).first()
+
+        if not interview_response:
+            return Response(
+                {"detail": "Interview question not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if interview_response.user_answer:
+            raise ValidationError({
+                "detail": "An answer has already been submitted."
+            })
+
+        audio = request.FILES.get("audio")
+
+        if not audio:
+            raise ValidationError({
+                "audio": ["Please record an answer first."]
+            })
+
+        max_bytes = settings.VOICE_MAX_AUDIO_BYTES
+
+        if audio.size > max_bytes:
+            limit_mb = max(1, round(max_bytes / (1024 * 1024)))
+            raise ValidationError({
+                "audio": [
+                    f"Recording is too large. Keep voice answers under "
+                    f"{limit_mb} MB."
+                ]
+            })
+
+        try:
+            mime_type = normalize_audio_mime(audio.content_type, audio.name)
+        except ValueError as error:
+            raise ValidationError({"audio": [str(error)]}) from None
+
+        audio_bytes = audio.read()
+
+        if not audio_bytes:
+            raise ValidationError({
+                "audio": ["The recording was empty. Please try again."]
+            })
+
+        try:
+            transcript = transcribe_audio(audio_bytes, mime_type)
+        except EmptyTranscriptError as error:
+            return Response(
+                {"detail": str(error)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except VoiceTranscriptionError as error:
+            return Response(
+                {"detail": str(error)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return Response(
+            {
+                "message": "Audio transcribed successfully.",
+                "transcript": transcript,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class CompleteInterviewSessionView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
@@ -323,6 +428,12 @@ class EvaluateInterviewSessionView(APIView):
             raise ValidationError({
                 "detail": str(exc)
             })
+
+        except EvaluationServiceError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
 
         evaluated_session.refresh_from_db()
 

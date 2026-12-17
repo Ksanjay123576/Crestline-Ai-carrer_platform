@@ -6,6 +6,7 @@ from .views import (
     CreateInterviewSessionView,
     StartInterviewSessionView,
     SubmitInterviewAnswerView,
+    TranscribeVoiceAnswerView,
     CompleteInterviewSessionView,
     EvaluateInterviewSessionView,
     InterviewSessionListView,
@@ -43,6 +44,12 @@ urlpatterns = [
         "sessions/<int:pk>/responses/<int:response_id>/submit/",
         SubmitInterviewAnswerView.as_view(),
         name="interview-answer-submit"
+    ),
+
+    path(
+        "sessions/<int:pk>/responses/<int:response_id>/transcribe/",
+        TranscribeVoiceAnswerView.as_view(),
+        name="interview-voice-transcribe"
     ),
 
     path(

@@ -53,6 +53,12 @@ services:
         sync: false
       - key: INTERVIEW_EVALUATION_PROVIDER
         value: mock
+      - key: RESUME_ANALYSIS_PROVIDER
+        value: mock
+      - key: RESUME_OCR_PROVIDER
+        value: "off"
+      - key: VOICE_TRANSCRIPTION_PROVIDER
+        value: "off"
       - key: JOB_SYNC_KEYWORDS
         value: Technical Support Engineer,Application Support Engineer,Python Developer fresher,Junior Django Developer
 

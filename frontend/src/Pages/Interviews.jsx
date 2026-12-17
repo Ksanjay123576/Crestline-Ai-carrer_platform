@@ -153,9 +153,9 @@ export default function Interviews() {
         <p className="pt-eyebrow">MOCK INTERVIEWS</p>
         <h1>Interview practice</h1>
         <p className="pt-intro">
-          Answer realistic technical, HR and behavioral questions in writing.
-          Every answer gets a score out of 10 with specific feedback, strengths,
-          improvements and a model answer.
+          Answer realistic technical, HR and behavioral questions in writing or
+          with voice input. Every answer gets a score out of 10 with specific
+          feedback, strengths, improvements and a model answer.
         </p>
 
         <section className="pt-card iv-start-card">

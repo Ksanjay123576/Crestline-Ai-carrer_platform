@@ -45,7 +45,7 @@ const STEPS = [
   {
     icon: Upload,
     title: "Upload your resume",
-    text: "A text-based PDF or a DOCX. Crestline reads the skills on it.",
+    text: "A PDF or DOCX, plus scanned PDFs when OCR is enabled. Crestline reads the skills on it.",
   },
   {
     icon: Sparkles,
@@ -173,12 +173,13 @@ export default function Landing() {
                 finish the application.
               </li>
               <li>
-                Scanned, image-only resumes cannot be read yet. Use a text PDF
-                or a DOCX.
+                Scanned PDFs can be read when OCR is enabled on the server.
+                Otherwise, use a text-based PDF or a DOCX.
               </li>
               <li>
-                Mock interviews are text-based and use a simple practice
-                evaluator by default; voice interviews are not available yet.
+                Mock interviews support typed and voice-dictated answers, using
+                a built-in practice evaluator by default. AI feedback, resume
+                review and OCR can be enabled with Gemini.
               </li>
             </ul>
           </div>

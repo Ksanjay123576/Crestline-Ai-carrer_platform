@@ -2,6 +2,7 @@
 from django.urls import path
 
 from .views import (
+    ResumeAnalysisView,
     ResumeListCreateView,
     ResumeDetailView,
     ResumeDownloadView,
@@ -24,6 +25,18 @@ urlpatterns = [
         '<int:pk>/set-primary/',
         SetPrimaryResumeView.as_view(),
         name='set-primary-resume'
+    ),
+
+    path(
+        '<int:pk>/analyze/',
+        ResumeAnalysisView.as_view(),
+        name='resume-analyze'
+    ),
+
+    path(
+        '<int:pk>/analysis/',
+        ResumeAnalysisView.as_view(),
+        name='resume-analysis'
     ),
 
     path(

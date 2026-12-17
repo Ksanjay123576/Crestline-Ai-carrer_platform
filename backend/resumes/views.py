@@ -13,14 +13,17 @@ from rest_framework.views import APIView
 from jobs.models import Job
 from jobs.services import analyze_skill_gap
 
-from .models import Resume, SkillGapAnalysis
+from .analysis import ResumeAnalysisError, analyze_resume
+from .models import Resume, ResumeAnalysis, SkillGapAnalysis
 from .serializers import (
+    ResumeAnalysisSerializer,
     ResumeSerializer,
     SkillGapAnalysisRequestSerializer,
     SkillGapAnalysisSerializer,
 )
-from .services import extract_resume_text
+from .services import extract_resume
 from .skill_extraction import extract_skills
+from .throttles import ResumeAnalyzeRateThrottle
 
 
 CONTENT_TYPES = {
@@ -40,13 +43,14 @@ def prepare_resume_file(uploaded_file):
     extension = os.path.splitext(uploaded_file.name)[1].lower()
 
     try:
-        text = extract_resume_text(uploaded_file, extension)
+        text, used_ocr = extract_resume(uploaded_file, extension)
     except ValueError as error:
         raise ValidationError({"file": [str(error)]}) from None
 
     return {
         "extracted_text": text,
         "extracted_skills": extract_skills(text),
+        "used_ocr": used_ocr,
         "original_filename": os.path.basename(uploaded_file.name)[:255],
     }
 
@@ -57,7 +61,9 @@ class ResumeListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Resume.objects.filter(user=self.request.user)
+        return Resume.objects.filter(user=self.request.user).select_related(
+            "analysis"
+        )
 
     def perform_create(self, serializer):
 
@@ -99,7 +105,9 @@ class ResumeDetailView(generics.RetrieveUpdateDestroyAPIView):
     http_method_names = ["get", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
-        return Resume.objects.filter(user=self.request.user)
+        return Resume.objects.filter(user=self.request.user).select_related(
+            "analysis"
+        )
 
     def perform_update(self, serializer):
 
@@ -108,8 +116,9 @@ class ResumeDetailView(generics.RetrieveUpdateDestroyAPIView):
 
         extra = {}
         old_file_name = None
+        file_replaced = "file" in validated
 
-        if "file" in validated:
+        if file_replaced:
             extra = prepare_resume_file(validated["file"])
             old_file_name = resume.file.name
 
@@ -117,6 +126,12 @@ class ResumeDetailView(generics.RetrieveUpdateDestroyAPIView):
             extra["title"] = validated["title"].strip() or resume.title
 
         serializer.save(**extra)
+
+        # A new file is a new resume, so the old review no longer applies.
+        if file_replaced:
+            ResumeAnalysis.objects.filter(resume=resume).delete()
+            # Drop any relation cached while the serializer was built.
+            resume._state.fields_cache.pop("analysis", None)
 
         # Remove the replaced file only after the new one is saved.
         if old_file_name and old_file_name != resume.file.name:
@@ -215,6 +230,58 @@ class SetPrimaryResumeView(APIView):
                 "resume_id": resume.id,
                 "is_primary": resume.is_primary,
             },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ResumeAnalysisView(APIView):
+    """
+    GET: the latest saved review of a resume.
+    POST: review (or re-review) a resume with the configured provider.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_throttles(self):
+        # Only generating a review costs a provider call.
+        if self.request.method == "POST":
+            return [ResumeAnalyzeRateThrottle()]
+        return []
+
+    def get_resume(self, request, pk):
+        return get_object_or_404(
+            Resume.objects.filter(user=request.user),
+            pk=pk,
+        )
+
+    def get(self, request, pk):
+
+        resume = self.get_resume(request, pk)
+
+        analysis = ResumeAnalysis.objects.filter(resume=resume).first()
+
+        if not analysis:
+            return Response(
+                {"detail": "No analysis is available for this resume yet."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return Response(ResumeAnalysisSerializer(analysis).data)
+
+    def post(self, request, pk):
+
+        resume = self.get_resume(request, pk)
+
+        try:
+            analysis = analyze_resume(resume)
+        except ResumeAnalysisError as error:
+            return Response(
+                {"detail": str(error)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return Response(
+            ResumeAnalysisSerializer(analysis).data,
             status=status.HTTP_200_OK,
         )
 

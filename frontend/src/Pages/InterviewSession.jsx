@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
   Award,
   Check,
+  LoaderCircle,
+  Mic,
   Play,
   Sparkles,
+  Square,
 } from "lucide-react";
 
 import api from "../api/axios";
@@ -62,8 +65,58 @@ function firstUnansweredIndex(responses) {
   return index === -1 ? 0 : index;
 }
 
+const MAX_VOICE_AUDIO_BYTES = 10 * 1024 * 1024;
+
 function difficultyClass(value) {
   return String(value || "").toLowerCase();
+}
+
+function getSpeechRecognition() {
+  if (typeof window === "undefined") return null;
+
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+}
+
+function canRecordAudio() {
+  return (
+    typeof navigator !== "undefined" &&
+    Boolean(navigator.mediaDevices?.getUserMedia) &&
+    typeof window !== "undefined" &&
+    typeof window.MediaRecorder !== "undefined"
+  );
+}
+
+function speechErrorMessage(code) {
+  switch (code) {
+    case "not-allowed":
+    case "service-not-allowed":
+      return "Microphone access was blocked. Allow microphone access in your browser and try again.";
+    case "audio-capture":
+      return "No microphone was found. Check your microphone and try again.";
+    case "no-speech":
+      return "No speech was detected. Press the voice button and try again.";
+    case "network":
+      return "Voice typing needs a network connection. Check your connection or type your answer.";
+    case "language-not-supported":
+      return "Voice typing is not available for this language. Please type your answer.";
+    default:
+      return "Voice input stopped unexpectedly. Please try again or type your answer.";
+  }
+}
+
+function appendDictation(existing, spoken) {
+  const addition = spoken.trim();
+  if (!addition) return existing;
+
+  const current = existing.trim();
+  return current ? `${current} ${addition}` : addition;
+}
+
+function recordingExtension(mimeType) {
+  if (mimeType.includes("mp4")) return "m4a";
+  if (mimeType.includes("ogg")) return "ogg";
+  if (mimeType.includes("wav")) return "wav";
+  return "webm";
 }
 
 export default function InterviewSession() {
@@ -76,6 +129,52 @@ export default function InterviewSession() {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState("");
+
+  const [voiceState, setVoiceState] = useState("idle");
+  const [voiceError, setVoiceError] = useState("");
+  const [interimText, setInterimText] = useState("");
+  const recognitionRef = useRef(null);
+  const recorderRef = useRef(null);
+  const streamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const voiceTokenRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      voiceTokenRef.current += 1;
+
+      if (recognitionRef.current) {
+        recognitionRef.current.onresult = null;
+        recognitionRef.current.onerror = null;
+        recognitionRef.current.onend = null;
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // It was already stopped.
+        }
+        recognitionRef.current = null;
+      }
+
+      if (recorderRef.current) {
+        recorderRef.current.onstop = null;
+        try {
+          if (recorderRef.current.state !== "inactive") {
+            recorderRef.current.stop();
+          }
+        } catch {
+          // It was already stopped.
+        }
+        recorderRef.current = null;
+      }
+
+      audioChunksRef.current = [];
+
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,7 +245,7 @@ export default function InterviewSession() {
 
   const handleSaveAnswer = async () => {
     const current = session?.responses?.[activeIndex];
-    if (!current || busy) return;
+    if (!current || busy || voiceState !== "idle") return;
 
     const answer = (drafts[current.id] || "").trim();
 
@@ -157,6 +256,7 @@ export default function InterviewSession() {
 
     setBusy("saving");
     setActionError("");
+    setVoiceError("");
 
     try {
       const response = await api.post(
@@ -300,6 +400,10 @@ export default function InterviewSession() {
 
             <ul className="iv-list iv-plain">
               <li>Each answer is saved as soon as you submit it.</li>
+              <li>
+                You can type your answer or use voice input where your browser
+                supports it.
+              </li>
               <li>You can leave and resume the interview later.</li>
               <li>
                 After the last answer you will get a score out of 10 with
@@ -594,6 +698,333 @@ export default function InterviewSession() {
     );
   }
 
+  const voiceBusy = voiceState !== "idle";
+  const speechSupported = Boolean(getSpeechRecognition());
+  const recordingSupported = canRecordAudio();
+  const voiceSupported = speechSupported || recordingSupported;
+
+  const goToQuestion = (index) => {
+    if (voiceBusy) return;
+    setVoiceError("");
+    setInterimText("");
+    setActiveIndex(index);
+  };
+
+  const startSpeechRecognition = () => {
+    const SpeechRecognition = getSpeechRecognition();
+    if (!SpeechRecognition || !current) return;
+
+    const targetId = current.id;
+    let recognition;
+
+    try {
+      recognition = new SpeechRecognition();
+    } catch {
+      setVoiceError(
+        "Voice typing is not supported in this browser. Please type your answer."
+      );
+      return;
+    }
+
+    recognition.lang = "en-IN";
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    const token = voiceTokenRef.current + 1;
+    voiceTokenRef.current = token;
+
+    recognition.onresult = (event) => {
+      if (token !== voiceTokenRef.current) return;
+
+      let finalText = "";
+      let interim = "";
+
+      for (
+        let index = event.resultIndex;
+        index < event.results.length;
+        index += 1
+      ) {
+        const piece = event.results[index][0]?.transcript || "";
+
+        if (event.results[index].isFinal) {
+          finalText += piece;
+        } else {
+          interim += piece;
+        }
+      }
+
+      if (finalText.trim()) {
+        setDrafts((previous) => ({
+          ...previous,
+          [targetId]: appendDictation(
+            previous[targetId] || "",
+            finalText
+          ),
+        }));
+      }
+
+      setInterimText(interim.trim());
+    };
+
+    recognition.onerror = (event) => {
+      if (token !== voiceTokenRef.current) return;
+      if (event.error === "aborted") return;
+
+      setVoiceError(speechErrorMessage(event.error));
+    };
+
+    recognition.onend = () => {
+      if (token !== voiceTokenRef.current) return;
+
+      recognitionRef.current = null;
+      setInterimText("");
+      setVoiceState("idle");
+    };
+
+    recognitionRef.current = recognition;
+    setVoiceState("listening");
+
+    try {
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setVoiceState("idle");
+      setVoiceError(
+        "Voice typing could not start. Please try again or type your answer."
+      );
+    }
+  };
+
+  const startRecording = async () => {
+    if (!current) return;
+
+    if (!canRecordAudio()) {
+      setVoiceError(
+        "Voice input is not supported in this browser. Please type your answer."
+      );
+      return;
+    }
+
+    const targetId = current.id;
+    let stream;
+
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      if (
+        err?.name === "NotAllowedError" ||
+        err?.name === "SecurityError"
+      ) {
+        setVoiceError(
+          "Microphone access was blocked. Allow microphone access in your browser and try again."
+        );
+      } else if (err?.name === "NotFoundError") {
+        setVoiceError(
+          "No microphone was found. Check your microphone and try again."
+        );
+      } else {
+        setVoiceError(
+          "Unable to access your microphone. Check your browser settings or type your answer."
+        );
+      }
+      return;
+    }
+
+    let recorder;
+
+    try {
+      recorder = new window.MediaRecorder(stream);
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      setVoiceError(
+        "Audio recording is not supported in this browser. Please type your answer."
+      );
+      return;
+    }
+
+    const token = voiceTokenRef.current + 1;
+    voiceTokenRef.current = token;
+    audioChunksRef.current = [];
+    streamRef.current = stream;
+    recorderRef.current = recorder;
+
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) {
+        audioChunksRef.current.push(event.data);
+      }
+    };
+
+    recorder.onerror = () => {
+      if (token !== voiceTokenRef.current) return;
+
+      voiceTokenRef.current += 1;
+      audioChunksRef.current = [];
+      recorderRef.current = null;
+
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+
+      setVoiceError(
+        "Audio recording failed. Please try again or type your answer."
+      );
+      setVoiceState("idle");
+    };
+
+    recorder.onstop = async () => {
+      const chunks = audioChunksRef.current;
+      audioChunksRef.current = [];
+      recorderRef.current = null;
+
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+
+      if (token !== voiceTokenRef.current) return;
+
+      const mimeType = (
+        recorder.mimeType ||
+        chunks[0]?.type ||
+        "audio/webm"
+      ).split(";")[0];
+      const blob = new Blob(chunks, { type: mimeType });
+
+      if (!blob.size) {
+        setVoiceState("idle");
+        setVoiceError("No audio was recorded. Please try again.");
+        return;
+      }
+
+      if (blob.size > MAX_VOICE_AUDIO_BYTES) {
+        setVoiceState("idle");
+        setVoiceError(
+          "That recording is too long. Keep voice answers under 10 MB or type your answer."
+        );
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append(
+        "audio",
+        blob,
+        `answer.${recordingExtension(mimeType)}`
+      );
+
+      setVoiceState("transcribing");
+
+      try {
+        const response = await api.post(
+          `/interviews/sessions/${sessionId}/responses/${targetId}/transcribe/`,
+          formData,
+          { headers: { "Content-Type": "multipart/form-data" } }
+        );
+
+        if (token !== voiceTokenRef.current) return;
+
+        const transcript = (response.data?.transcript || "").trim();
+
+        if (transcript) {
+          setDrafts((previous) => ({
+            ...previous,
+            [targetId]: appendDictation(
+              previous[targetId] || "",
+              transcript
+            ),
+          }));
+          setVoiceError("");
+        } else {
+          setVoiceError(
+            "No speech was detected in the recording. Please try again or type your answer."
+          );
+        }
+      } catch (err) {
+        if (token !== voiceTokenRef.current) return;
+
+        setVoiceError(
+          getApiError(
+            err,
+            "Unable to transcribe your recording. Please try again or type your answer."
+          )
+        );
+      } finally {
+        if (token === voiceTokenRef.current) {
+          setVoiceState("idle");
+        }
+      }
+    };
+
+    try {
+      recorder.start();
+      setVoiceState("recording");
+    } catch {
+      streamRef.current = null;
+      recorderRef.current = null;
+      stream.getTracks().forEach((track) => track.stop());
+      setVoiceError(
+        "Audio recording could not start. Please try again or type your answer."
+      );
+    }
+  };
+
+  const stopListening = () => {
+    if (!recognitionRef.current) return;
+
+    try {
+      recognitionRef.current.stop();
+    } catch {
+      recognitionRef.current = null;
+      setInterimText("");
+      setVoiceState("idle");
+    }
+  };
+
+  const stopRecording = () => {
+    const recorder = recorderRef.current;
+
+    if (!recorder || recorder.state === "inactive") {
+      setVoiceState("idle");
+      return;
+    }
+
+    try {
+      recorder.stop();
+    } catch {
+      recorderRef.current = null;
+      setVoiceError(
+        "Audio recording could not be stopped. Please try again or type your answer."
+      );
+      setVoiceState("idle");
+    }
+  };
+
+  const handleVoiceToggle = () => {
+    if (busy === "saving" || evaluating) return;
+
+    if (voiceState === "listening") {
+      stopListening();
+      return;
+    }
+
+    if (voiceState === "recording") {
+      stopRecording();
+      return;
+    }
+
+    if (voiceState !== "idle") return;
+
+    setVoiceError("");
+    setInterimText("");
+
+    if (speechSupported) {
+      startSpeechRecognition();
+    } else {
+      startRecording();
+    }
+  };
+
   return (
     <div className="pt-page">
       <header className="pt-test-bar">
@@ -648,8 +1079,8 @@ export default function InterviewSession() {
                 <button
                   type="button"
                   className="pt-button secondary"
-                  onClick={() => setActiveIndex(activeIndex - 1)}
-                  disabled={activeIndex === 0}
+                  onClick={() => goToQuestion(activeIndex - 1)}
+                  disabled={activeIndex === 0 || voiceBusy}
                 >
                   <ArrowLeft size={16} /> Previous
                 </button>
@@ -659,8 +1090,10 @@ export default function InterviewSession() {
                 <button
                   type="button"
                   className="pt-button secondary"
-                  onClick={() => setActiveIndex(activeIndex + 1)}
-                  disabled={activeIndex === responses.length - 1}
+                  onClick={() => goToQuestion(activeIndex + 1)}
+                  disabled={
+                    activeIndex === responses.length - 1 || voiceBusy
+                  }
                 >
                   Next <ArrowRight size={16} />
                 </button>
@@ -683,8 +1116,89 @@ export default function InterviewSession() {
                     [current.id]: event.target.value,
                   }))
                 }
-                disabled={busy === "saving"}
+                disabled={
+                  busy === "saving" || voiceState === "transcribing"
+                }
               />
+
+              <div className="iv-voice">
+                {voiceSupported ? (
+                  <>
+                    <button
+                      type="button"
+                      className={`iv-voice-button ${
+                        voiceBusy ? "active" : ""
+                      }`}
+                      onClick={handleVoiceToggle}
+                      disabled={
+                        busy === "saving" ||
+                        voiceState === "transcribing"
+                      }
+                      aria-pressed={
+                        voiceState === "listening" ||
+                        voiceState === "recording"
+                      }
+                    >
+                      {voiceState === "transcribing" ? (
+                        <LoaderCircle
+                          size={17}
+                          className="iv-voice-spin"
+                        />
+                      ) : voiceState === "listening" ||
+                        voiceState === "recording" ? (
+                        <Square size={15} />
+                      ) : (
+                        <Mic size={17} />
+                      )}
+                      {voiceState === "listening"
+                        ? "Stop listening"
+                        : voiceState === "recording"
+                          ? "Stop recording"
+                          : voiceState === "transcribing"
+                            ? "Transcribing..."
+                            : speechSupported
+                              ? "Speak answer"
+                              : "Record answer"}
+                    </button>
+
+                    <p className="iv-voice-hint">
+                      {speechSupported
+                        ? "Speak your answer and it will be typed here. Review and edit it before saving."
+                        : "Your browser does not support live speech typing. Record your answer and it will be transcribed for you to review."}
+                    </p>
+                  </>
+                ) : (
+                  <p className="iv-voice-hint">
+                    Voice input is not supported in this browser. Please type
+                    your answer.
+                  </p>
+                )}
+
+                {voiceState === "listening" && (
+                  <p className="iv-voice-live">
+                    <span className="iv-voice-dot" />
+                    <span>
+                      Listening... speak your answer, then press Stop.
+                      {interimText && <em> {interimText}</em>}
+                    </span>
+                  </p>
+                )}
+
+                {voiceState === "recording" && (
+                  <p className="iv-voice-live">
+                    <span className="iv-voice-dot" />
+                    <span>
+                      Recording your answer. Press Stop when you finish.
+                    </span>
+                  </p>
+                )}
+
+                {voiceError && (
+                  <div className="pt-message pt-message-error" role="alert">
+                    {voiceError}
+                  </div>
+                )}
+              </div>
 
               <div className="iv-answer-meta">
                 <span>{currentDraft.trim().length} characters</span>
@@ -695,8 +1209,8 @@ export default function InterviewSession() {
                 <button
                   type="button"
                   className="pt-button secondary"
-                  onClick={() => setActiveIndex(activeIndex - 1)}
-                  disabled={activeIndex === 0 || busy === "saving"}
+                  onClick={() => goToQuestion(activeIndex - 1)}
+                  disabled={activeIndex === 0 || busy === "saving" || voiceBusy}
                 >
                   <ArrowLeft size={16} /> Previous
                 </button>
@@ -705,7 +1219,11 @@ export default function InterviewSession() {
                   type="button"
                   className="pt-button"
                   onClick={handleSaveAnswer}
-                  disabled={busy === "saving" || !currentDraft.trim()}
+                  disabled={
+                    busy === "saving" ||
+                    voiceBusy ||
+                    !currentDraft.trim()
+                  }
                 >
                   {busy === "saving" ? "Saving..." : "Save answer"}
                 </button>
@@ -713,9 +1231,11 @@ export default function InterviewSession() {
                 <button
                   type="button"
                   className="pt-button secondary"
-                  onClick={() => setActiveIndex(activeIndex + 1)}
+                  onClick={() => goToQuestion(activeIndex + 1)}
                   disabled={
-                    activeIndex === responses.length - 1 || busy === "saving"
+                    activeIndex === responses.length - 1 ||
+                    busy === "saving" ||
+                    voiceBusy
                   }
                 >
                   Next <ArrowRight size={16} />
@@ -739,8 +1259,8 @@ export default function InterviewSession() {
                 className={`${item.user_answer ? "answered" : ""} ${
                   position === activeIndex ? "current" : ""
                 }`}
-                onClick={() => setActiveIndex(position)}
-                disabled={busy === "saving" || evaluating}
+                onClick={() => goToQuestion(position)}
+                disabled={busy === "saving" || evaluating || voiceBusy}
               >
                 {position + 1}
               </button>
@@ -755,7 +1275,7 @@ export default function InterviewSession() {
             type="button"
             className="pt-button wide"
             onClick={handleFinish}
-            disabled={!allAnswered || busy === "saving" || evaluating}
+            disabled={!allAnswered || busy === "saving" || evaluating || voiceBusy}
           >
             {evaluating
               ? "Evaluating your answers..."

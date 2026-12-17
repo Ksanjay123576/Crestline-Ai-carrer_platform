@@ -77,6 +77,9 @@ Close the PowerShell window afterwards so the password does not linger.
 | `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | from TiDB (step 1) |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_API_KEY` | your keys |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | only if you use Gemini (else leave blank) |
+| `INTERVIEW_EVALUATION_PROVIDER`, `RESUME_ANALYSIS_PROVIDER` | `mock` (default, no key) or `gemini` |
+| `RESUME_OCR_PROVIDER` | `off` (default) or `gemini` for scanned PDFs |
+| `VOICE_TRANSCRIPTION_PROVIDER` | `off` (default) or `gemini` for recorded voice answers |
 | `CORS_ALLOWED_ORIGINS` | your website address, e.g. `https://crestline-web.onrender.com` (no trailing slash) |
 | `VITE_API_BASE_URL` (website) | your API address plus `/api`, e.g. `https://crestline-api.onrender.com/api` |
 
@@ -105,7 +108,9 @@ It then runs every day at 04:00 India time.
 1. `https://<api>/healthz/` shows `{"status": "ok"}`.
 2. Open the website, register, log in.
 3. Upload a text-based PDF resume, download it, then **trigger a restart** from
-   the Render dashboard and confirm the resume is still there.
+   the Render dashboard and confirm the resume is still there. Try **Analyze
+   resume** to check the review panel; scanned-PDF OCR and server-side voice
+   transcription only work if you enabled those Gemini providers.
 4. Run the *Sync jobs* workflow, then open the Jobs page.
 5. Try 11 wrong passwords in a row on the login page: you should get a
    "too many requests" message.

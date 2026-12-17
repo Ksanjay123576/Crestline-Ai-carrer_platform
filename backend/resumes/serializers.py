@@ -3,7 +3,12 @@ import zipfile
 
 from rest_framework import serializers
 
-from .models import ALLOWED_RESUME_EXTENSIONS, Resume, SkillGapAnalysis
+from .models import (
+    ALLOWED_RESUME_EXTENSIONS,
+    Resume,
+    ResumeAnalysis,
+    SkillGapAnalysis,
+)
 
 
 MAX_RESUME_SIZE = 5 * 1024 * 1024
@@ -24,6 +29,7 @@ class ResumeSerializer(serializers.ModelSerializer):
 
     original_filename = serializers.SerializerMethodField()
     file_type = serializers.SerializerMethodField()
+    analysis = serializers.SerializerMethodField()
 
     class Meta:
         model = Resume
@@ -35,6 +41,8 @@ class ResumeSerializer(serializers.ModelSerializer):
             'original_filename',
             'file_type',
             'extracted_skills',
+            'used_ocr',
+            'analysis',
             'is_primary',
             'uploaded_at',
             'updated_at'
@@ -43,6 +51,8 @@ class ResumeSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'extracted_skills',
+            'used_ocr',
+            'analysis',
             'is_primary',
             'uploaded_at',
             'updated_at'
@@ -53,6 +63,14 @@ class ResumeSerializer(serializers.ModelSerializer):
 
     def get_file_type(self, obj):
         return os.path.splitext(obj.file.name)[1].lstrip('.').lower()
+
+    def get_analysis(self, obj):
+        try:
+            analysis = obj.analysis
+        except ResumeAnalysis.DoesNotExist:
+            return None
+
+        return ResumeAnalysisSerializer(analysis).data
 
     def validate_file(self, value):
 
@@ -114,6 +132,27 @@ class ResumeSerializer(serializers.ModelSerializer):
 
         finally:
             value.seek(0)
+
+
+class ResumeAnalysisSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = ResumeAnalysis
+
+        fields = [
+            'id',
+            'provider',
+            'overall_score',
+            'summary',
+            'strengths',
+            'improvements',
+            'suggested_roles',
+            'missing_keywords',
+            'created_at',
+            'updated_at',
+        ]
+
+        read_only_fields = fields
 
 
 class SkillGapAnalysisRequestSerializer(serializers.Serializer):

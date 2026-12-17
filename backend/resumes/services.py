@@ -4,6 +4,8 @@ from xml.etree import ElementTree
 
 from pypdf import PdfReader
 
+from .ocr import extract_pdf_text_with_ocr
+
 MAX_PDF_PAGES = 10
 MAX_TEXT_CHARS = 100_000
 MAX_DOCX_XML_BYTES = 20 * 1024 * 1024
@@ -12,8 +14,7 @@ WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 NO_TEXT_MESSAGE = (
     "No readable text was found in this file. If it is a scanned or "
-    "image-only document, note that OCR is not supported yet. Please "
-    "upload a text-based PDF or a DOCX file."
+    "image-only document, upload a text-based PDF or a DOCX file."
 )
 
 
@@ -98,25 +99,47 @@ def extract_text_from_docx(file):
     return "\n".join(lines)
 
 
-def extract_resume_text(file, extension):
+def extract_resume(file, extension):
     """
-    Return the resume's text, or raise ValueError with a message that is
-    safe to show to the user.
+    Return (text, used_ocr) for an uploaded resume, or raise ValueError
+    with a message that is safe to show to the user.
+
+    Text-based PDFs and DOCX files are read locally. When a PDF has no
+    text layer (a scan or image-only file), the configured OCR provider
+    is tried before giving up.
     """
     extension = extension.lower()
 
     if extension == ".pdf":
-        text = extract_text_from_pdf(file)
+        text = extract_text_from_pdf(file).strip()
+        used_ocr = False
+
+        if not text:
+            # read() starts from the beginning, which is also what the
+            # PDF reader needed, so reset the position first.
+            file.seek(0)
+            pdf_bytes = file.read()
+            file.seek(0)
+
+            text = extract_pdf_text_with_ocr(pdf_bytes).strip()
+            used_ocr = True
     elif extension == ".docx":
-        text = extract_text_from_docx(file)
+        text = extract_text_from_docx(file).strip()
+        used_ocr = False
     else:
         raise ValueError("Only PDF and DOCX files are allowed.")
 
     file.seek(0)
 
-    text = text.strip()[:MAX_TEXT_CHARS]
+    text = text[:MAX_TEXT_CHARS]
 
     if not text:
         raise ValueError(NO_TEXT_MESSAGE)
 
+    return text, used_ocr
+
+
+def extract_resume_text(file, extension):
+    """Return just the resume text (kept for callers that need only text)."""
+    text, _used_ocr = extract_resume(file, extension)
     return text

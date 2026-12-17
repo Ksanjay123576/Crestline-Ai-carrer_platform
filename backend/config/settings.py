@@ -262,6 +262,8 @@ REST_FRAMEWORK = {
         "register": _rate("THROTTLE_REGISTER", "5/hour"),
         "token_refresh": _rate("THROTTLE_REFRESH", "60/min"),
         "password_change": _rate("THROTTLE_PASSWORD_CHANGE", "5/hour"),
+        "resume_analyze": _rate("THROTTLE_RESUME_ANALYZE", "30/hour"),
+        "voice_transcribe": _rate("THROTTLE_VOICE_TRANSCRIBE", "60/hour"),
     },
     # Secure by default: every view requires login unless it explicitly
     # sets permission_classes (register, login, token refresh, job browsing).
@@ -282,17 +284,48 @@ SIMPLE_JWT = {
 # GEMINI AI CONFIGURATION
 # --------------------------------------------------
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 
-GEMINI_MODEL = os.getenv(
-    "GEMINI_MODEL",
-    "gemini-3.8-flash",
+GEMINI_MODEL = (
+    os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.8-flash"
 )
 
 INTERVIEW_EVALUATION_PROVIDER = os.getenv(
     "INTERVIEW_EVALUATION_PROVIDER",
     "mock",
 ).lower()
+
+# Built-in rule-based review ("mock") or real AI ("gemini").
+RESUME_ANALYSIS_PROVIDER = os.getenv(
+    "RESUME_ANALYSIS_PROVIDER",
+    "mock",
+).strip().lower()
+
+# OCR for scanned PDFs: "off" refuses them with a clear message;
+# "gemini" reads them with Gemini (needs GEMINI_API_KEY).
+RESUME_OCR_PROVIDER = os.getenv(
+    "RESUME_OCR_PROVIDER",
+    "off",
+).strip().lower()
+
+# Server-side transcription for recorded voice answers: "off" or "gemini".
+# Browsers with the Web Speech API can dictate answers without this.
+VOICE_TRANSCRIPTION_PROVIDER = os.getenv(
+    "VOICE_TRANSCRIPTION_PROVIDER",
+    "off",
+).strip().lower()
+
+# Largest voice recording accepted for transcription, in bytes.
+VOICE_MAX_AUDIO_BYTES = int(
+    os.getenv("VOICE_MAX_AUDIO_BYTES", str(10 * 1024 * 1024))
+)
+
+if TESTING:
+    # Automated tests must never call paid external AI services.
+    RESUME_ANALYSIS_PROVIDER = "mock"
+    RESUME_OCR_PROVIDER = "off"
+    VOICE_TRANSCRIPTION_PROVIDER = "off"
+
 # --------------------------------------------------
 # PRODUCTION SECURITY AND LOGGING
 # --------------------------------------------------

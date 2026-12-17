@@ -548,3 +548,34 @@ class InterviewEvaluationAPITests(APITestCase):
             second_response.data["report"]["evaluation_status"],
             "completed"
         )
+
+    def test_evaluation_provider_failure_returns_503_and_marks_failed(self):
+        from unittest.mock import patch
+
+        from .services import EvaluationServiceError
+
+        url = reverse(
+            "interview-session-evaluate",
+            kwargs={"pk": self.session.id}
+        )
+
+        with patch(
+            "interviews.services.get_interview_evaluator",
+            side_effect=EvaluationServiceError(
+                "Gemini API key is missing."
+            )
+        ):
+            response = self.client.post(url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_503_SERVICE_UNAVAILABLE
+        )
+        self.assertIn("missing", response.data["detail"])
+
+        self.session.refresh_from_db()
+
+        self.assertEqual(
+            self.session.evaluation_status,
+            "failed"
+        )

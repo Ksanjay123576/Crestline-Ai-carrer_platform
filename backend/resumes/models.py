@@ -4,6 +4,7 @@ import uuid
 
 from django.db import models
 from django.conf import settings
+from django.core.validators import MinValueValidator, MaxValueValidator
 
 ALLOWED_RESUME_EXTENSIONS = (".pdf", ".docx")
 
@@ -43,6 +44,9 @@ class Resume(models.Model):
 
     extracted_skills = models.JSONField(default=list, blank=True)
 
+    # True when the text came from OCR (a scanned or image-only PDF).
+    used_ocr = models.BooleanField(default=False)
+
     is_primary = models.BooleanField(default=False)
 
     uploaded_at = models.DateTimeField(auto_now_add=True)
@@ -50,6 +54,44 @@ class Resume(models.Model):
 
     def __str__(self):
         return f"{self.title} - {self.user.username}"
+
+
+class ResumeAnalysis(models.Model):
+    """The latest review of a resume (built-in rules or Gemini)."""
+
+    PROVIDER_CHOICES = [
+        ("mock", "Built-in review"),
+        ("gemini", "Gemini AI"),
+    ]
+
+    resume = models.OneToOneField(
+        Resume,
+        on_delete=models.CASCADE,
+        related_name="analysis",
+    )
+
+    provider = models.CharField(
+        max_length=20,
+        choices=PROVIDER_CHOICES,
+        default="mock",
+    )
+
+    overall_score = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(0), MaxValueValidator(100)]
+    )
+
+    summary = models.TextField()
+
+    strengths = models.JSONField(default=list, blank=True)
+    improvements = models.JSONField(default=list, blank=True)
+    suggested_roles = models.JSONField(default=list, blank=True)
+    missing_keywords = models.JSONField(default=list, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.resume.title} - {self.overall_score}/100"
 
 
 class SkillGapAnalysis(models.Model):

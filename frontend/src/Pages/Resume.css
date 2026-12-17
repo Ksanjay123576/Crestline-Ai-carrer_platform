@@ -296,6 +296,149 @@
   color: #218653;
 }
 
+.ocr-resume-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 20px;
+  background: #e8f1ff;
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.resume-analyze-button {
+  border-color: #d9d5fb;
+  background: #f8f7ff;
+}
+
+.resume-analyze-button:hover {
+  background: #eeecff;
+}
+
+.resume-analysis {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid #e8e6fb;
+  border-radius: 11px;
+  background: #fbfaff;
+}
+
+.resume-analysis-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.resume-score-badge {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: #635bdb;
+  color: #fff;
+}
+
+.resume-score-badge strong {
+  font: 800 22px/1 "Manrope", sans-serif;
+}
+
+.resume-score-badge span {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.resume-analysis-label {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: #eeecff;
+  color: #5a51cf;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+
+.resume-analysis-summary {
+  margin: 7px 0 0 !important;
+  color: #425066 !important;
+  font-size: 13px !important;
+  line-height: 1.6 !important;
+}
+
+.resume-analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #eceaf8;
+}
+
+.resume-analysis h4 {
+  margin: 0 0 8px;
+  color: #30384b;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.resume-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+  color: #425066;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.resume-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.resume-points svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.resume-points.good svg {
+  color: #218653;
+}
+
+.resume-points.improve svg {
+  color: #a16207;
+}
+
+.resume-analysis-meta {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #eceaf8;
+}
+
+.resume-analysis-meta > div > span {
+  display: block;
+  margin-bottom: 7px;
+  color: #30384b;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.resume-skill-tags.missing span {
+  background: #fff4e5;
+  color: #a16207;
+}
+
 .resume-spinner {
   animation: resume-spin 1s linear infinite;
 }
@@ -323,6 +466,14 @@
   .resume-card-actions {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .resume-analysis-head {
+    flex-direction: column;
+  }
+
+  .resume-analysis-grid {
+    grid-template-columns: 1fr;
   }
 
   .resume-action-button,
