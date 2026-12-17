@@ -1,0 +1,140 @@
+.match-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.match-badge--high {
+  background: #e7f7ee;
+  color: #15803d;
+  border-color: #bde8cf;
+}
+
+.match-badge--medium {
+  background: #fff6e0;
+  color: #a16207;
+  border-color: #f6dd9b;
+}
+
+.match-badge--low {
+  background: #feeceb;
+  color: #b42318;
+  border-color: #f6c9c5;
+}
+
+.match-badge--none {
+  background: #f2f4f8;
+  color: var(--muted, #697386);
+  border-color: var(--border, #e5e8f0);
+}
+
+.match-banner {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: #f0eefe;
+  color: var(--text, #172033);
+  font-size: 0.9rem;
+}
+
+.match-banner a {
+  color: var(--primary, #635bdb);
+  font-weight: 700;
+}
+
+.match-breakdown {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border, #e5e8f0);
+}
+
+.match-breakdown h3 {
+  margin: 0 0 10px;
+}
+
+.match-breakdown h4 {
+  margin: 16px 0 8px;
+  font-size: 0.9rem;
+}
+
+.match-breakdown-muted {
+  color: var(--muted, #697386);
+  font-size: 0.85rem;
+  margin: 6px 0;
+}
+
+.match-score-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.match-score-number {
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--text, #172033);
+}
+
+.match-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.match-chip {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.match-chip--good {
+  background: #e7f7ee;
+  color: #15803d;
+  border-color: #bde8cf;
+}
+
+.match-chip--similar {
+  background: #fff6e0;
+  color: #a16207;
+  border-color: #f6dd9b;
+}
+
+.match-chip--missing {
+  background: #feeceb;
+  color: #b42318;
+  border-color: #f6c9c5;
+}
+
+.match-chip--extra {
+  background: #f2f4f8;
+  color: var(--muted, #697386);
+  border-color: var(--border, #e5e8f0);
+}
+
+.match-learn-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.88rem;
+}
+
+.match-learn-list li {
+  margin-bottom: 8px;
+}
+
+.match-fineprint {
+  margin-top: 14px;
+  font-size: 0.78rem;
+  color: var(--muted, #697386);
+}

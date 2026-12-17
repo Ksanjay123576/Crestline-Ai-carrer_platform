@@ -1,0 +1,38 @@
+# Fetches fresh jobs from Adzuna and Jooble once a day and stores them in the
+# production database. Add the secrets listed in DEPLOYMENT.md under
+# Settings > Secrets and variables > Actions.
+name: Sync jobs
+
+on:
+  schedule:
+    - cron: "30 22 * * *"   # 04:00 India time, every day
+  workflow_dispatch:         # lets you run it by hand from the Actions tab
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_PORT: ${{ secrets.DB_PORT }}
+      DB_SSL_CA: /etc/ssl/certs/ca-certificates.crt
+      ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+      ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+      JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
+      JOB_SYNC_KEYWORDS: ${{ vars.JOB_SYNC_KEYWORDS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python manage.py sync_jobs

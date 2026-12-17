@@ -1,0 +1,523 @@
+
+.tracking-page {
+  min-height: 100vh;
+  background: #f7f8fc;
+  color: #172033;
+  font-family: "DM Sans", sans-serif;
+}
+
+.tracking-header {
+  height: 72px;
+  padding: 0 7%;
+  background: #fff;
+  border-bottom: 1px solid #e9eaf1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.tracking-brand {
+  font-family: "Manrope", sans-serif;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.tracking-brand span {
+  color: #635bdb;
+}
+
+.tracking-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #626b7c;
+  font-size: 13px;
+}
+
+.tracking-content {
+  max-width: 1100px;
+  padding: 45px 25px 70px;
+  margin: auto;
+}
+
+.tracking-eyebrow {
+  color: #635bdb;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+}
+
+.tracking-intro h1 {
+  font-family: "Manrope", sans-serif;
+  font-size: 32px;
+  margin: 10px 0;
+}
+
+.tracking-intro > p:last-child {
+  color: #7b8292;
+  font-size: 13px;
+}
+
+.tracking-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+  margin: 30px 0 38px;
+}
+
+.tracking-stats article {
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #e9eaf1;
+  border-radius: 11px;
+}
+
+.tracking-stats span {
+  display: block;
+  color: #82899a;
+  font-size: 11px;
+  margin-bottom: 10px;
+}
+
+.tracking-stats strong {
+  font-family: "Manrope", sans-serif;
+  font-size: 26px;
+}
+
+.tracking-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.tracking-list-heading h2 {
+  font-family: "Manrope", sans-serif;
+  font-size: 19px;
+  margin: 0 0 6px;
+}
+
+.tracking-list-heading p {
+  color: #8990a0;
+  font-size: 11px;
+  margin: 0;
+}
+
+.tracking-find-jobs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 15px;
+  background: #635bdb;
+  color: #fff;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tracking-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 23px 0;
+}
+
+.tracking-filters button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #e3e5ed;
+  border-radius: 20px;
+  padding: 8px 13px;
+  background: #fff;
+  color: #626b7c;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tracking-filters button.active {
+  background: #eeecff;
+  border-color: #c9c4ff;
+  color: #5148c5;
+}
+
+.tracking-filters button span {
+  font-weight: 700;
+}
+
+.tracking-job-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tracking-job-card {
+  background: #fff;
+  border: 1px solid #e9eaf1;
+  border-radius: 12px;
+  padding: 21px;
+}
+
+.tracking-job-top {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.tracking-job-icon {
+  width: 43px;
+  height: 43px;
+  border-radius: 10px;
+  background: #eeecff;
+  color: #635bdb;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.tracking-job-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.tracking-job-title h3 {
+  font-size: 14px;
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.tracking-job-title p {
+  color: #858b9a;
+  font-size: 11px;
+  margin: 0;
+}
+
+.tracking-status {
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tracking-status.saved {
+  background: #f0efff;
+  color: #635bdb;
+}
+
+.tracking-status.applied {
+  background: #e9f2ff;
+  color: #3479c9;
+}
+
+.tracking-status.interview {
+  background: #fff1df;
+  color: #bd781e;
+}
+
+.tracking-status.selected {
+  background: #e5f8ee;
+  color: #208553;
+}
+
+.tracking-status.rejected {
+  background: #ffebeb;
+  color: #c34b4b;
+}
+
+.tracking-job-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 17px;
+  margin: 17px 0;
+  color: #747d8f;
+  font-size: 11px;
+}
+
+.tracking-job-meta span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tracking-job-controls {
+  border-top: 1px solid #f0f1f5;
+  padding-top: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 15px;
+}
+
+.tracking-job-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #858b9a;
+  font-size: 10px;
+}
+
+.tracking-job-controls select {
+  min-width: 165px;
+  padding: 9px 11px;
+  border: 1px solid #e3e5ed;
+  border-radius: 7px;
+  background: #fff;
+  color: #343b4c;
+  font-size: 11px;
+  outline: none;
+}
+
+.tracking-job-controls select:focus {
+  border-color: #635bdb;
+}
+
+.tracking-job-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tracking-apply {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #635bdb;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tracking-remove {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 1px solid #f0dede;
+  color: #c34b4b;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.tracking-remove:hover {
+  background: #fff0f0;
+}
+
+.tracking-empty {
+  min-height: 270px;
+  padding: 35px 20px;
+  background: #fff;
+  border: 1px solid #e9eaf1;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.tracking-empty > svg {
+  color: #8980e8;
+  margin-bottom: 13px;
+}
+
+.tracking-empty h3 {
+  font-family: "Manrope", sans-serif;
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+
+.tracking-empty p {
+  color: #858b9a;
+  font-size: 12px;
+  margin: 0 0 18px;
+}
+
+@media (max-width: 700px) {
+  .tracking-content {
+    padding: 30px 16px 50px;
+  }
+
+  .tracking-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .tracking-job-controls {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .tracking-list-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .tracking-job-top {
+    flex-wrap: wrap;
+  }
+
+  .tracking-status {
+    margin-left: auto;
+  }
+}
+
+.tracking-status.assessment {
+  background: #f1ecff;
+  color: #6d4fc4;
+}
+
+.tracking-status.withdrawn {
+  background: #eef0f4;
+  color: #697386;
+}
+
+.tracking-banner,
+.tracking-message {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: #f0eefe;
+  font-size: 13px;
+}
+
+.tracking-banner button {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: #635bdb;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tracking-message {
+  background: #e7f7ee;
+  color: #15803d;
+}
+
+.tracking-message-error {
+  background: #feeceb;
+  color: #b42318;
+}
+
+.tracking-upcoming {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+  padding: 18px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid #e9eaf1;
+}
+
+.tracking-upcoming h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.tracking-upcoming ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.tracking-upcoming li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.tracking-upcoming li span {
+  color: #747d8f;
+}
+
+.tracking-heading-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tracking-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border: 1px solid #e3e5ee;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.tracking-add-form,
+.tracking-details {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #fafbff;
+  border: 1px solid #e9eaf1;
+}
+
+.tracking-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.tracking-field {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4a5266;
+}
+
+.tracking-field input,
+.tracking-field textarea,
+.tracking-field select {
+  padding: 9px 11px;
+  border: 1px solid #e3e5ee;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  color: #172033;
+  background: #fff;
+}
+
+.tracking-save {
+  justify-self: start;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: #635bdb;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tracking-save:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.tracking-history h4 {
+  margin: 4px 0 6px;
+  font-size: 12px;
+}
+
+.tracking-history ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #747d8f;
+}

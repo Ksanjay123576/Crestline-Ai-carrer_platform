@@ -1,0 +1,110 @@
+# Crestline
+
+**An AI-assisted job search and career-preparation platform for freshers in India.**
+Crestline gathers current openings from Adzuna and Jooble, compares them with your
+resume, shows the skills you are missing, and tracks every application in one place.
+
+> Status: working end to end locally; free-tier deployment is prepared
+> (see [DEPLOYMENT.md](DEPLOYMENT.md)).
+
+## What works today
+
+| Area | Details |
+|---|---|
+| **Live jobs** | Daily sync from **Adzuna** and **Jooble**; duplicates are merged, old postings are skipped, and jobs that disappear are hidden. Each job shows its source and date, and "Apply" opens the provider's page. |
+| **Resumes** | Upload PDF or DOCX, replace, delete, choose a primary one. Real file checks (not just the extension), a size limit, private storage, owner-only download. Scanned PDFs are refused with a clear message (no OCR yet). |
+| **Match score** | An explainable estimate for every job: 80% skills + 20% experience fit. Title skills count more, "preferred" skills count less, and related skills earn partial credit (for example MySQL covers SQL). |
+| **Skill gaps** | The dashboard lists the skills most often missing in your best-matching jobs, with topics and a project idea. |
+| **Application tracker** | Saved, Applied, Assessment, Interview, Selected, Rejected, Withdrawn. Notes, interview dates, follow-up reminders, status history, search, filters, and statistics. One application per job. |
+| **Practice tests** | 9 timed multiple-choice tests (94 questions) in Python, SQL, Django, JavaScript and React, algorithms, aptitude and IT support. Every answer is explained; results show a score per topic and a review of each question. A test survives a page refresh, and it submits itself when time runs out. |
+| **Dashboard & profile** | Everything comes from your own data: profile completion, recommendations (target roles first), upcoming interviews, next actions. |
+| **Security** | JWT with refresh rotation and logout blacklist, password strength rules, rate limiting on login/sign-up/password change, owner-only data access, no secrets in the code, private resume files. |
+
+**Not built yet:** the mock-interview screens (the backend exists),
+OCR for scanned resumes, voice interviews, AI resume analysis.
+
+## How the match score works
+
+```
+score = 0.8 x skills + 0.2 x experience fit        (skills only, if the job states no level)
+
+skills          weight 3 if in the job title, 1 in the description, 0.5 if "preferred"
+                credit 1 = you have it (or a skill that implies it), 0.5 = a close alternative, 0 = missing
+experience fit  your level (from your profile) compared with the job's level
+```
+
+It is an **estimate** based on the text available. Job sites share only a short
+preview of each posting, so scores are labelled with a confidence level.
+
+## Tech stack
+
+- **Backend:** Python 3.12, Django 5.2, Django REST Framework, SimpleJWT (with token blacklist)
+- **Database:** MySQL (PyMySQL)
+- **Frontend:** React 19, Vite, React Router, Axios
+- **Integrations:** Adzuna API, Jooble API (Gemini is wired for interview feedback, off by default)
+- **Hosting plan:** Render (API + static site), TiDB Cloud (MySQL-compatible), GitHub Actions (daily sync)
+
+```
+ React (Vite) ──HTTPS──> Django REST API ──> MySQL
+                              │
+         GitHub Actions ──> manage.py sync_jobs ──> Adzuna / Jooble
+```
+
+## API overview
+
+| Group | Endpoints |
+|---|---|
+| Account | `POST /api/users/register/` `login/` `token/refresh/` `logout/` `change-password/` — `GET/PATCH /api/users/profile/` |
+| Jobs | `GET /api/jobs/` (search, filter, sort, paginate) `/api/jobs/<id>/` — `GET /api/jobs/<id>/match/` `/api/jobs/matches/?ids=1,2` |
+| Resumes | `GET/POST /api/resumes/` `GET/PATCH/DELETE /api/resumes/<id>/` `…/download/` `…/set-primary/` |
+| Tracker | `/api/applications/` (CRUD, `?status=` `?search=` `?ordering=`) `…/stats/` |
+| Practice tests | `GET /api/assessments/` `POST …/<id>/start/` `POST …/attempts/<id>/submit/` `GET …/attempts/<id>/result/` `GET …/performance/` |
+| Dashboard | `GET /api/dashboard/` |
+
+## Run it locally (Windows / PowerShell)
+
+```powershell
+# Backend
+cd backend
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+copy .env.example .env        # then fill in the values (database, keys, DEBUG=True)
+python manage.py migrate
+python manage.py seed_assessments   # loads the practice-test questions
+python manage.py runserver
+
+# Frontend (second window)
+cd frontend
+copy .env.example .env
+npm ci
+npm run dev
+
+# Fetch jobs (needs your Adzuna and Jooble keys in backend\.env)
+python manage.py sync_jobs
+```
+
+## Tests
+
+```powershell
+cd backend
+python manage.py test        # 349 tests
+cd ..\frontend
+npm run lint ; npm run build
+```
+
+The backend tests cover authentication, permissions, uploads (including fake and
+oversized files), provider errors with mocked responses, deduplication, expiry,
+the scoring rules, the tracker, the dashboard and rate limiting.
+
+## Design decisions worth knowing
+
+- **No fake data.** Numbers on screen come from the database; empty states say so.
+- **Provider links stay as given.** The apply link is the provider's page; it is never replaced or invented.
+- **Resumes live in the database on the free host**, because its disk is wiped on every restart.
+- **Errors never contain secrets.** Provider failures are reported without the request URL, which contains API keys.
+
+## Screenshots
+
+Add images to `docs/screenshots/` and link them here: landing page, jobs with
+match scores, job match breakdown, dashboard, tracker.

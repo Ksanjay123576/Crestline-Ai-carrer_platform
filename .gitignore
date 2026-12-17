@@ -1,0 +1,61 @@
+# ===========================================================================
+# Crestline - repository ignore rules
+#
+# Nothing secret, local or generated should ever be committed. This file is
+# the first line of defence; always check `git status` before committing.
+# ===========================================================================
+
+# --- Environment files and secrets (never commit real values) ---
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# --- Python / Django local environment ---
+venv/
+.venv/
+**/venv/
+**/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.log
+local_settings.py
+
+# --- Local database files ---
+db.sqlite3
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-shm
+*.sqlite3-wal
+
+# --- User-uploaded files and collected static (recreated on each host) ---
+media/
+**/media/
+staticfiles/
+**/staticfiles/
+
+# --- Node / Vite ---
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+dist-ssr/
+*.local
+
+# --- Test / coverage artifacts ---
+.coverage
+coverage/
+htmlcov/
+.pytest_cache/
+
+# --- OS and editor files ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

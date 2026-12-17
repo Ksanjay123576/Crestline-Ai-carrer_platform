@@ -1,0 +1,310 @@
+import os
+
+from django.conf import settings
+from django.db import transaction
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404
+
+from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from jobs.models import Job
+from jobs.services import analyze_skill_gap
+
+from .models import Resume, SkillGapAnalysis
+from .serializers import (
+    ResumeSerializer,
+    SkillGapAnalysisRequestSerializer,
+    SkillGapAnalysisSerializer,
+)
+from .services import extract_resume_text
+from .skill_extraction import extract_skills
+
+
+CONTENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".docx": (
+        "application/vnd.openxmlformats-officedocument."
+        "wordprocessingml.document"
+    ),
+}
+
+
+def prepare_resume_file(uploaded_file):
+    """
+    Read the uploaded file BEFORE anything is saved, so a bad file never
+    leaves a database row or a stored file behind.
+    """
+    extension = os.path.splitext(uploaded_file.name)[1].lower()
+
+    try:
+        text = extract_resume_text(uploaded_file, extension)
+    except ValueError as error:
+        raise ValidationError({"file": [str(error)]}) from None
+
+    return {
+        "extracted_text": text,
+        "extracted_skills": extract_skills(text),
+        "original_filename": os.path.basename(uploaded_file.name)[:255],
+    }
+
+
+class ResumeListCreateView(generics.ListCreateAPIView):
+
+    serializer_class = ResumeSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return Resume.objects.filter(user=self.request.user)
+
+    def perform_create(self, serializer):
+
+        user = self.request.user
+        limit = settings.MAX_RESUMES_PER_USER
+
+        if Resume.objects.filter(user=user).count() >= limit:
+            raise ValidationError({
+                "file": [
+                    f"You can store up to {limit} resumes. "
+                    "Delete one before uploading another."
+                ]
+            })
+
+        extra = prepare_resume_file(serializer.validated_data["file"])
+
+        title = (serializer.validated_data.get("title") or "").strip()
+
+        if not title:
+            title = os.path.splitext(extra["original_filename"])[0][:255]
+
+        serializer.save(
+            user=user,
+            title=title,
+            # The first resume a user uploads becomes their primary one.
+            is_primary=not Resume.objects.filter(user=user).exists(),
+            **extra,
+        )
+
+
+class ResumeDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """
+    GET: view metadata. PATCH: rename and/or replace the file.
+    DELETE: remove the resume and its stored file.
+    """
+
+    serializer_class = ResumeSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        return Resume.objects.filter(user=self.request.user)
+
+    def perform_update(self, serializer):
+
+        resume = serializer.instance
+        validated = serializer.validated_data
+
+        extra = {}
+        old_file_name = None
+
+        if "file" in validated:
+            extra = prepare_resume_file(validated["file"])
+            old_file_name = resume.file.name
+
+        if "title" in validated:
+            extra["title"] = validated["title"].strip() or resume.title
+
+        serializer.save(**extra)
+
+        # Remove the replaced file only after the new one is saved.
+        if old_file_name and old_file_name != resume.file.name:
+            resume.file.storage.delete(old_file_name)
+
+    def perform_destroy(self, instance):
+
+        file_name = instance.file.name
+        storage = instance.file.storage
+
+        with transaction.atomic():
+            user = instance.user
+            was_primary = instance.is_primary
+
+            instance.delete()
+
+            if was_primary:
+                replacement = (
+                    Resume.objects.filter(user=user)
+                    .order_by("-uploaded_at")
+                    .first()
+                )
+
+                if replacement:
+                    replacement.is_primary = True
+                    replacement.save(update_fields=["is_primary"])
+
+        if file_name:
+            storage.delete(file_name)
+
+
+class ResumeDownloadView(APIView):
+    """Only the owner can download their resume file."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+
+        resume = get_object_or_404(
+            Resume.objects.filter(user=request.user),
+            pk=pk,
+        )
+
+        try:
+            handle = resume.file.open("rb")
+        except (FileNotFoundError, ValueError):
+            raise Http404("Resume file not found.") from None
+
+        extension = os.path.splitext(resume.file.name)[1].lower()
+
+        response = FileResponse(
+            handle,
+            as_attachment=True,
+            filename=(
+                resume.original_filename
+                or os.path.basename(resume.file.name)
+            ),
+            content_type=CONTENT_TYPES.get(
+                extension, "application/octet-stream"
+            ),
+        )
+
+        response["Cache-Control"] = "private, no-store"
+
+        return response
+
+
+class SetPrimaryResumeView(APIView):
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+
+        with transaction.atomic():
+
+            resumes = Resume.objects.select_for_update().filter(
+                user=request.user
+            )
+
+            resume = resumes.filter(pk=pk).first()
+
+            if not resume:
+                return Response(
+                    {"detail": "Resume not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            resumes.update(is_primary=False)
+
+            resume.is_primary = True
+            resume.save(update_fields=["is_primary"])
+
+        return Response(
+            {
+                "message": "Primary resume updated successfully.",
+                "resume_id": resume.id,
+                "is_primary": resume.is_primary,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class SkillGapAnalysisView(APIView):
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+
+        analyses = SkillGapAnalysis.objects.filter(
+            user=request.user
+        )
+
+        serializer = SkillGapAnalysisSerializer(
+            analyses,
+            many=True,
+        )
+
+        return Response(serializer.data)
+
+    def post(self, request):
+
+        request_serializer = SkillGapAnalysisRequestSerializer(
+            data=request.data
+        )
+
+        request_serializer.is_valid(raise_exception=True)
+
+        data = request_serializer.validated_data
+
+        resume = Resume.objects.filter(
+            id=data["resume_id"],
+            user=request.user,
+        ).first()
+
+        if not resume:
+            raise ValidationError({
+                "resume_id": "Resume not found."
+            })
+
+        job = None
+        job_description = data.get("job_description", "")
+        target_title = data.get("target_title", "")
+
+        if data.get("job_id"):
+
+            job = Job.objects.filter(
+                id=data["job_id"],
+                is_active=True,
+            ).first()
+
+            if not job:
+                raise ValidationError({
+                    "job_id": "Job not found or inactive."
+                })
+
+            job_description = job.description
+            target_title = job.title
+
+        if not job_description.strip():
+            raise ValidationError({
+                "job_description": "Job description is empty."
+            })
+
+        # Compare the extracted resume skills with job requirements.
+        result = analyze_skill_gap(
+            resume.extracted_skills,
+            job_description,
+        )
+
+        analysis = SkillGapAnalysis.objects.create(
+            user=request.user,
+            resume=resume,
+            job=job,
+            target_title=target_title,
+            job_description=job_description,
+            required_skills=result["required_skills"],
+            matched_skills=result["matched_skills"],
+            missing_skills=result["missing_skills"],
+            additional_skills=result["additional_skills"],
+            match_percentage=result["match_percentage"],
+            learning_recommendations=result[
+                "learning_recommendations"
+            ],
+        )
+
+        serializer = SkillGapAnalysisSerializer(analysis)
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+        )

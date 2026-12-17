@@ -1,0 +1,441 @@
+
+from django.db import transaction
+from django.db.models import Count, Max, Q
+from django.utils import timezone
+
+from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import (
+    Assessment,
+    AssessmentAttempt,
+    AssessmentAnswer
+)
+
+from .serializers import (
+    AssessmentSerializer,
+    AssessmentDetailSerializer,
+    QuestionSerializer,
+    AssessmentAnswerSubmissionSerializer,
+    AssessmentAttemptSerializer,
+    AttemptResultSerializer,
+    topic_breakdown
+)
+
+
+class AssessmentListView(generics.ListAPIView):
+
+    serializer_class = AssessmentSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+
+        user = self.request.user
+
+        finished = Q(
+            attempts__user=user,
+            attempts__status=AssessmentAttempt.Status.COMPLETED
+        )
+
+        queryset = (
+            Assessment.objects
+            .filter(is_active=True)
+            .annotate(
+                my_attempts=Count("attempts", filter=finished, distinct=True),
+                my_best_percentage=Max("attempts__percentage", filter=finished)
+            )
+            .order_by("category", "difficulty", "title")
+        )
+
+        category = self.request.query_params.get("category")
+        difficulty = self.request.query_params.get("difficulty")
+
+        if category:
+            queryset = queryset.filter(category=category)
+
+        if difficulty:
+            queryset = queryset.filter(difficulty=difficulty)
+
+        return queryset
+
+
+class AssessmentDetailView(generics.RetrieveAPIView):
+
+    serializer_class = AssessmentDetailSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+
+        return Assessment.objects.filter(is_active=True)
+
+
+class StartAssessmentView(APIView):
+    """
+    Start a test. If this user already has an unfinished attempt that is
+    still within its time, that attempt is returned instead of a new one, so
+    refreshing the page never loses the clock or creates a second attempt.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pk):
+
+        assessment = (
+            Assessment.objects
+            .select_for_update()
+            .filter(pk=pk, is_active=True)
+            .first()
+        )
+
+        if not assessment:
+            return Response(
+                {"detail": "Assessment not found or inactive."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        questions = list(assessment.questions.all())
+
+        if not questions:
+            raise ValidationError(
+                {"detail": "This assessment has no questions yet."}
+            )
+
+        now = timezone.now()
+        current = None
+
+        unfinished = AssessmentAttempt.objects.filter(
+            user=request.user,
+            assessment=assessment,
+            status=AssessmentAttempt.Status.IN_PROGRESS
+        ).order_by("-started_at")
+
+        for attempt in unfinished:
+            if attempt.is_past_grace(now):
+                attempt.status = AssessmentAttempt.Status.EXPIRED
+                attempt.completed_at = now
+                attempt.save(update_fields=["status", "completed_at"])
+            elif current is None:
+                current = attempt
+
+        resumed = current is not None
+
+        if current is None:
+            current = AssessmentAttempt.objects.create(
+                user=request.user,
+                assessment=assessment,
+                total_points=sum(question.points for question in questions)
+            )
+
+        return Response(
+            {
+                "message": (
+                    "Assessment resumed." if resumed
+                    else "Assessment started successfully."
+                ),
+                "resumed": resumed,
+                "attempt_id": current.id,
+                "assessment_title": assessment.title,
+                "difficulty": assessment.difficulty,
+                "duration_minutes": assessment.duration_minutes,
+                "started_at": current.started_at,
+                "ends_at": current.deadline,
+                "remaining_seconds": current.remaining_seconds(now),
+                "questions": QuestionSerializer(questions, many=True).data
+            },
+            status=(
+                status.HTTP_200_OK if resumed else status.HTTP_201_CREATED
+            )
+        )
+
+
+class SubmitAssessmentView(APIView):
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pk):
+
+        attempt = (
+            AssessmentAttempt.objects
+            .select_for_update()
+            .filter(
+                pk=pk,
+                user=request.user
+            )
+            .first()
+        )
+
+        if not attempt:
+            return Response(
+                {"detail": "Assessment attempt not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if attempt.status != AssessmentAttempt.Status.IN_PROGRESS:
+            raise ValidationError(
+                {"detail": "This attempt is no longer active."}
+            )
+
+        # Enforce the timer on the backend. A short grace period covers the
+        # browser's automatic submit at 00:00 and network delay.
+        if attempt.is_past_grace(timezone.now()):
+
+            attempt.status = AssessmentAttempt.Status.EXPIRED
+            attempt.completed_at = timezone.now()
+
+            attempt.save(
+                update_fields=["status", "completed_at"]
+            )
+
+            return Response(
+                {
+                    "detail": "Time limit exceeded. This attempt has expired."
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        submitted_answers = request.data.get("answers")
+
+        if not isinstance(submitted_answers, list):
+            raise ValidationError(
+                {"answers": "Submit answers as a list."}
+            )
+
+        answer_serializer = (
+            AssessmentAnswerSubmissionSerializer(
+                data=submitted_answers,
+                many=True
+            )
+        )
+
+        answer_serializer.is_valid(raise_exception=True)
+
+        answers_data = answer_serializer.validated_data
+
+        question_ids = [
+            answer["question_id"]
+            for answer in answers_data
+        ]
+
+        if len(question_ids) != len(set(question_ids)):
+            raise ValidationError(
+                {"answers": "Duplicate question IDs are not allowed."}
+            )
+
+        questions = {
+            question.id: question
+            for question in attempt.assessment.questions.filter(
+                id__in=question_ids
+            )
+        }
+
+        if len(questions) != len(question_ids):
+            raise ValidationError(
+                {
+                    "answers": (
+                        "One or more questions do not belong "
+                        "to this assessment."
+                    )
+                }
+            )
+
+        score = 0
+
+        for answer_data in answers_data:
+
+            question = questions[answer_data["question_id"]]
+
+            selected_answer = answer_data["selected_answer"].strip()
+
+            # Validate the selected option.
+            options = question.options
+
+            valid_options = (
+                list(options.values())
+                if isinstance(options, dict)
+                else options
+            )
+
+            if selected_answer not in valid_options:
+                raise ValidationError(
+                    {
+                        "answers": (
+                            f"Invalid option submitted for question "
+                            f"{question.id}."
+                        )
+                    }
+                )
+
+            is_correct = (
+                selected_answer.casefold()
+                == question.correct_answer.strip().casefold()
+            )
+
+            points_awarded = (
+                question.points if is_correct else 0
+            )
+
+            score += points_awarded
+
+            AssessmentAnswer.objects.create(
+                attempt=attempt,
+                question=question,
+                selected_answer=selected_answer,
+                is_correct=is_correct,
+                points_awarded=points_awarded
+            )
+
+        attempt.score = score
+
+        attempt.percentage = (
+            round(score / attempt.total_points * 100, 2)
+            if attempt.total_points
+            else 0
+        )
+
+        attempt.status = AssessmentAttempt.Status.COMPLETED
+        attempt.completed_at = timezone.now()
+
+        attempt.save(
+            update_fields=[
+                "score",
+                "percentage",
+                "status",
+                "completed_at"
+            ]
+        )
+
+        return Response(
+            AttemptResultSerializer(attempt).data,
+            status=status.HTTP_200_OK
+        )
+
+
+class AssessmentAttemptListView(generics.ListAPIView):
+
+    serializer_class = AssessmentAttemptSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+
+        return (
+            AssessmentAttempt.objects
+            .filter(
+                user=self.request.user,
+                status__in=[
+                    AssessmentAttempt.Status.COMPLETED,
+                    AssessmentAttempt.Status.EXPIRED
+                ]
+            )
+            .select_related("assessment")
+            .prefetch_related("answers__question")
+        )
+
+
+class AssessmentAttemptResultView(generics.RetrieveAPIView):
+
+    serializer_class = AttemptResultSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+
+        return (
+            AssessmentAttempt.objects
+            .filter(
+                user=self.request.user,
+                status__in=[
+                    AssessmentAttempt.Status.COMPLETED,
+                    AssessmentAttempt.Status.EXPIRED
+                ]
+            )
+            .select_related("assessment")
+            .prefetch_related("answers", "assessment__questions")
+        )
+
+
+class PerformanceView(APIView):
+    """
+    How the signed-in user is doing overall: accuracy per topic (weakest
+    first), results per test, and the most recent attempts. Unanswered
+    questions count as wrong.
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+
+        attempts = list(
+            AssessmentAttempt.objects
+            .filter(
+                user=request.user,
+                status=AssessmentAttempt.Status.COMPLETED
+            )
+            .select_related("assessment")
+            .prefetch_related("answers", "assessment__questions")
+            .order_by("-completed_at")[:200]
+        )
+
+        topics = {}
+        per_test = {}
+
+        for attempt in attempts:
+            answers = {a.question_id: a for a in attempt.answers.all()}
+
+            for row in topic_breakdown(list(attempt.assessment.questions.all()), answers):
+                entry = topics.setdefault(
+                    row["topic"], {"topic": row["topic"], "correct": 0, "total": 0}
+                )
+                entry["correct"] += row["correct"]
+                entry["total"] += row["total"]
+
+            entry = per_test.setdefault(attempt.assessment_id, {
+                "assessment_id": attempt.assessment_id,
+                "title": attempt.assessment.title,
+                "attempts": 0,
+                "best_percentage": 0.0,
+                "_sum": 0.0,
+                "last_percentage": float(attempt.percentage),
+            })
+            entry["attempts"] += 1
+            entry["best_percentage"] = max(entry["best_percentage"], float(attempt.percentage))
+            entry["_sum"] += float(attempt.percentage)
+
+        topic_rows = []
+
+        for entry in topics.values():
+            entry["percentage"] = round(entry["correct"] / entry["total"] * 100, 1)
+            topic_rows.append(entry)
+
+        topic_rows.sort(key=lambda row: (row["percentage"], row["topic"]))
+
+        tests = []
+
+        for entry in per_test.values():
+            entry["average_percentage"] = round(entry.pop("_sum") / entry["attempts"], 1)
+            tests.append(entry)
+
+        tests.sort(key=lambda row: row["title"])
+
+        percentages = [float(attempt.percentage) for attempt in attempts]
+
+        return Response({
+            "attempts_completed": len(attempts),
+            "average_percentage": (
+                round(sum(percentages) / len(percentages), 1) if percentages else None
+            ),
+            "best_percentage": max(percentages) if percentages else None,
+            "topics": topic_rows,
+            "tests": tests,
+            "recent": [
+                {
+                    "attempt_id": attempt.id,
+                    "assessment_title": attempt.assessment.title,
+                    "percentage": float(attempt.percentage),
+                    "completed_at": attempt.completed_at,
+                }
+                for attempt in attempts[:10]
+            ],
+        })
