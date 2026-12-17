@@ -17,11 +17,12 @@ resume, shows the skills you are missing, and tracks every application in one pl
 | **Skill gaps** | The dashboard lists the skills most often missing in your best-matching jobs, with topics and a project idea. |
 | **Application tracker** | Saved, Applied, Assessment, Interview, Selected, Rejected, Withdrawn. Notes, interview dates, follow-up reminders, status history, search, filters, and statistics. One application per job. |
 | **Practice tests** | 9 timed multiple-choice tests (94 questions) in Python, SQL, Django, JavaScript and React, algorithms, aptitude and IT support. Every answer is explained; results show a score per topic and a review of each question. A test survives a page refresh, and it submits itself when time runs out. |
+| **Mock interviews** | Role-based text interviews with up to 10 technical, HR and behavioral questions. Answers save as you go and you can resume later; the report gives a score out of 10, feedback, strengths, improvements and a suggested answer per question. The question bank loads from a management command; the mock evaluator is used by default and Gemini can be enabled in `.env`. |
 | **Dashboard & profile** | Everything comes from your own data: profile completion, recommendations (target roles first), upcoming interviews, next actions. |
 | **Security** | JWT with refresh rotation and logout blacklist, password strength rules, rate limiting on login/sign-up/password change, owner-only data access, no secrets in the code, private resume files. |
 
-**Not built yet:** the mock-interview screens (the backend exists),
-OCR for scanned resumes, voice interviews, AI resume analysis.
+**Not built yet:** OCR for scanned resumes, voice interviews,
+AI resume analysis.
 
 ## How the match score works
 
@@ -59,6 +60,7 @@ preview of each posting, so scores are labelled with a confidence level.
 | Resumes | `GET/POST /api/resumes/` `GET/PATCH/DELETE /api/resumes/<id>/` `…/download/` `…/set-primary/` |
 | Tracker | `/api/applications/` (CRUD, `?status=` `?search=` `?ordering=`) `…/stats/` |
 | Practice tests | `GET /api/assessments/` `POST …/<id>/start/` `POST …/attempts/<id>/submit/` `GET …/attempts/<id>/result/` `GET …/performance/` |
+| Mock interviews | `GET /api/interviews/questions/` `GET /api/interviews/sessions/` `POST /api/interviews/sessions/create/` `POST …/<id>/start/` `POST …/<id>/responses/<response_id>/submit/` `POST …/<id>/complete/` `POST …/<id>/evaluate/` `GET …/<id>/` |
 | Dashboard | `GET /api/dashboard/` |
 
 ## Run it locally (Windows / PowerShell)
@@ -72,6 +74,7 @@ python -m pip install -r requirements.txt
 copy .env.example .env        # then fill in the values (database, keys, DEBUG=True)
 python manage.py migrate
 python manage.py seed_assessments   # loads the practice-test questions
+python manage.py seed_interview_questions   # loads the mock-interview bank
 python manage.py runserver
 
 # Frontend (second window)
@@ -88,7 +91,7 @@ python manage.py sync_jobs
 
 ```powershell
 cd backend
-python manage.py test        # 349 tests
+python manage.py test        # 383 tests
 cd ..\frontend
 npm run lint ; npm run build
 ```

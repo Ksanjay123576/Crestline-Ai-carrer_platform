@@ -13,6 +13,8 @@ import Landing from "./Pages/Landing";
 import Assessments from "./Pages/Assessments";
 import TakeAssessment from "./Pages/TakeAssessment";
 import AssessmentResult from "./Pages/AssessmentResult";
+import Interviews from "./Pages/Interviews";
+import InterviewSession from "./Pages/InterviewSession";
 
 export default function App() {
   return (
@@ -32,6 +34,8 @@ export default function App() {
             <Route path="/assessments" element={<Assessments />} />
             <Route path="/assessments/:assessmentId/take" element={<TakeAssessment />} />
             <Route path="/assessments/results/:attemptId" element={<AssessmentResult />} />
+            <Route path="/interviews" element={<Interviews />} />
+            <Route path="/interviews/:sessionId" element={<InterviewSession />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

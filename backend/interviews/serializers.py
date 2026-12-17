@@ -23,12 +23,19 @@ class InterviewQuestionSerializer(serializers.ModelSerializer):
 
 class InterviewResponseSerializer(serializers.ModelSerializer):
 
+    category = serializers.SerializerMethodField()
+    skill = serializers.SerializerMethodField()
+    difficulty = serializers.SerializerMethodField()
+
     class Meta:
         model = InterviewResponse
         fields = [
             "id",
             "question",
             "question_text",
+            "category",
+            "skill",
+            "difficulty",
             "user_answer",
             "score",
             "feedback",
@@ -44,6 +51,9 @@ class InterviewResponseSerializer(serializers.ModelSerializer):
             "id",
             "question",
             "question_text",
+            "category",
+            "skill",
+            "difficulty",
             "score",
             "feedback",
             "strengths",
@@ -53,6 +63,15 @@ class InterviewResponseSerializer(serializers.ModelSerializer):
             "evaluated_at",
             "created_at"
         ]
+
+    def get_category(self, obj):
+        return obj.question.category if obj.question else None
+
+    def get_skill(self, obj):
+        return obj.question.skill if obj.question else None
+
+    def get_difficulty(self, obj):
+        return obj.question.difficulty if obj.question else None
 
 
 class InterviewSessionCreateSerializer(serializers.ModelSerializer):

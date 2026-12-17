@@ -177,7 +177,8 @@ export default function Landing() {
                 or a DOCX.
               </li>
               <li>
-                Mock interviews are coming soon.
+                Mock interviews are text-based and use a simple practice
+                evaluator by default; voice interviews are not available yet.
               </li>
             </ul>
           </div>

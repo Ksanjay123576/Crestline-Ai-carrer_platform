@@ -248,6 +248,29 @@ class InterviewModuleTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
 
+    def test_session_detail_includes_question_metadata(self):
+        session = self.create_session()
+        session.status = "in_progress"
+        session.save()
+
+        InterviewResponse.objects.create(
+            session=session,
+            question=self.question1,
+            question_text=self.question1.question_text,
+        )
+
+        url = reverse(
+            "interview-session-detail",
+            kwargs={"pk": session.id},
+        )
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        item = response.data["responses"][0]
+        self.assertEqual(item["category"], "technical")
+        self.assertEqual(item["skill"], "Python")
+        self.assertEqual(item["difficulty"], "Easy")
+
 
 # =========================================================
 # INTERVIEW EVALUATION SERVICE TESTS

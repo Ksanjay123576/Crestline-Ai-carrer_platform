@@ -82,7 +82,7 @@ Close the PowerShell window afterwards so the password does not linger.
 
    The real addresses are shown on each service's page after it is created. If
    the first deploy used placeholders, edit the values and redeploy.
-4. The API build runs `build.sh` (install, collect static files, **migrate**, and load the practice-test questions).
+4. The API build runs `build.sh` (install, collect static files, **migrate**, and load the practice-test and mock-interview question banks).
    First builds take a few minutes.
 
 `DJANGO_SECRET_KEY` is generated for you. `PRODUCTION`, `DEBUG`, `FILE_STORAGE`

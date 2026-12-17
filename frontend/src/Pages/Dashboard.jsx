@@ -134,11 +134,10 @@ export default function Dashboard() {
             Profile
           </Link>
 
-          <div className="sidebar-link disabled">
+          <Link to="/interviews" className="sidebar-link">
             <Target size={19} />
             Interview Prep
-            <span className="coming-soon">Soon</span>
-          </div>
+          </Link>
         </nav>
 
         <div className="sidebar-bottom">
@@ -456,13 +455,14 @@ export default function Dashboard() {
                         {" · "}Mock interviews: {practice.interviews.sessions}
                         {practice.interviews.average_score != null &&
                           `, average ${practice.interviews.average_score}`}{" "}
-                        <Link to="/assessments">Practise more</Link>
+                        <Link to="/assessments">Practise tests</Link> ·{" "}
+                        <Link to="/interviews">Mock interviews</Link>
                       </p>
                     ) : (
                       <p className="dash-muted">
                         No practice sessions yet.{" "}
-                        <Link to="/assessments">Take a practice test</Link>.
-                        Mock interviews are coming soon.
+                        <Link to="/assessments">Take a practice test</Link> or{" "}
+                        <Link to="/interviews">start a mock interview</Link>.
                       </p>
                     )}
                   </div>
