@@ -81,8 +81,9 @@ export default function Assessments() {
         <p className="pt-eyebrow">PRACTICE</p>
         <h1>Practice tests</h1>
         <p className="pt-intro">
-          Timed multiple-choice tests with explanations for every answer. You
-          can retake any test as often as you like.
+          Timed multiple-choice tests with explanations for every answer. Each
+          attempt gives you 25 questions drawn fresh from the question bank, so
+          every retake is different.
         </p>
 
         {error && <div className="pt-message pt-message-error">{error}</div>}

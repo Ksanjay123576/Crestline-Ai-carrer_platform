@@ -2,6 +2,7 @@
 from rest_framework import serializers
 
 from .models import (
+    PRACTICE_QUESTION_COUNT,
     Assessment,
     Question,
     AssessmentAttempt,
@@ -14,6 +15,8 @@ class QuestionSerializer(serializers.ModelSerializer):
     Safe question serializer for candidates.
     Never exposes the correct answer.
     """
+
+    order = serializers.SerializerMethodField()
 
     class Meta:
         model = Question
@@ -29,13 +32,18 @@ class QuestionSerializer(serializers.ModelSerializer):
 
         read_only_fields = fields
 
+    def get_order(self, obj):
+        order_map = self.context.get("order_map")
+
+        if order_map is not None:
+            return order_map.get(obj.id, obj.order)
+
+        return obj.order
+
 
 class AssessmentSerializer(serializers.ModelSerializer):
 
-    question_count = serializers.IntegerField(
-        source="questions.count",
-        read_only=True
-    )
+    question_count = serializers.SerializerMethodField()
 
     my_attempts = serializers.SerializerMethodField()
     my_best_percentage = serializers.SerializerMethodField()
@@ -61,6 +69,14 @@ class AssessmentSerializer(serializers.ModelSerializer):
     # Filled from annotations added by the list view.
     def get_my_attempts(self, obj):
         return getattr(obj, "my_attempts", 0) or 0
+
+    def get_question_count(self, obj):
+        total = getattr(obj, "bank_question_count", None)
+
+        if total is None:
+            total = obj.questions.count()
+
+        return min(total, PRACTICE_QUESTION_COUNT)
 
     def get_my_best_percentage(self, obj):
         best = getattr(obj, "my_best_percentage", None)
@@ -196,7 +212,7 @@ class AttemptResultSerializer(AssessmentAttemptSerializer):
         read_only_fields = fields
 
     def _questions(self, obj):
-        return list(obj.assessment.questions.all())
+        return obj.selected_questions()
 
     def _answers(self, obj):
         return {answer.question_id: answer for answer in obj.answers.all()}
@@ -225,12 +241,12 @@ class AttemptResultSerializer(AssessmentAttemptSerializer):
         answers = self._answers(obj)
         review = []
 
-        for question in self._questions(obj):
+        for position, question in enumerate(self._questions(obj), start=1):
             answer = answers.get(question.id)
 
             review.append({
                 "question_id": question.id,
-                "order": question.order,
+                "order": position,
                 "topic": question.topic,
                 "question_text": question.question_text,
                 "options": question.options,

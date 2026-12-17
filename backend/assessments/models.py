@@ -8,6 +8,9 @@ from django.conf import settings
 # the browser's automatic submit at 00:00). Later than this the attempt expires.
 SUBMIT_GRACE_SECONDS = 30
 
+# Every attempt asks this many questions, drawn fresh from the test's bank.
+PRACTICE_QUESTION_COUNT = 25
+
 
 class Assessment(models.Model):
 
@@ -111,8 +114,28 @@ class AssessmentAttempt(models.Model):
         default=0
     )
 
+    # The exact questions chosen for this attempt, in the order shown.
+    # Older attempts have an empty list and fall back to every question.
+    question_ids = models.JSONField(default=list, blank=True)
+
     class Meta:
         ordering = ["-started_at"]
+
+    def selected_questions(self):
+        """The questions for this attempt, in the order the candidate saw."""
+        questions = list(self.assessment.questions.all())
+        ids = self.question_ids or []
+
+        if not ids:
+            return questions
+
+        by_id = {question.id: question for question in questions}
+
+        return [
+            by_id[question_id]
+            for question_id in ids
+            if question_id in by_id
+        ]
 
     @property
     def deadline(self):

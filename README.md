@@ -12,19 +12,18 @@ resume, shows the skills you are missing, and tracks every application in one pl
 | Area | Details |
 |---|---|
 | **Live jobs** | Daily sync from **Adzuna** and **Jooble**; duplicates are merged, old postings are skipped, and jobs that disappear are hidden. Each job shows its source and date, and "Apply" opens the provider's page. |
-| **Resumes** | Upload PDF or DOCX, replace, delete, choose a primary one. Real file checks (not just the extension), a size limit, private storage, owner-only download. Scanned PDFs are read with Gemini OCR when `RESUME_OCR_PROVIDER=gemini` and `GEMINI_API_KEY` are set; otherwise they are refused with a clear message. |
-| **Resume review** | Score out of 100 with a summary, strengths, improvements, suggested roles and missing keywords. The built-in rule-based review works with no API key (`RESUME_ANALYSIS_PROVIDER=mock`); Gemini can be enabled in `.env`. The latest review is saved per resume and cleared when the file is replaced. |
+| **Resumes** | Upload PDF or DOCX, replace, delete, choose a primary one. Real file checks (not just the extension), a size limit, private storage, owner-only download. Every uploaded resume shows all the skills found in it. Scanned PDFs are read with Gemini OCR when `RESUME_OCR_PROVIDER=gemini` and `GEMINI_API_KEY` are set; otherwise they are refused with a clear message. |
 | **Match score** | An explainable estimate for every job: 80% skills + 20% experience fit. Title skills count more, "preferred" skills count less, and related skills earn partial credit (for example MySQL covers SQL). |
 | **Skill gaps** | The dashboard lists the skills most often missing in your best-matching jobs, with topics and a project idea. |
 | **Application tracker** | Saved, Applied, Assessment, Interview, Selected, Rejected, Withdrawn. Notes, interview dates, follow-up reminders, status history, search, filters, and statistics. One application per job. |
-| **Practice tests** | 9 timed multiple-choice tests (94 questions) in Python, SQL, Django, JavaScript and React, algorithms, aptitude and IT support. Every answer is explained; results show a score per topic and a review of each question. A test survives a page refresh, and it submits itself when time runs out. |
-| **Mock interviews** | Role-based interviews with up to 10 technical, HR and behavioral questions. Answers can be typed or dictated by voice in supported browsers; where the browser cannot dictate, recorded audio can be transcribed by Gemini (`VOICE_TRANSCRIPTION_PROVIDER=gemini`). Answers save as you go and you can resume later; the report gives a score out of 10, feedback, strengths, improvements and a suggested answer per question. The question bank loads from a management command; the mock evaluator is used by default and Gemini can be enabled in `.env`. |
+| **Practice tests** | 9 timed multiple-choice tests (270-question bank) in Python, SQL, Django, JavaScript and React, algorithms, aptitude and IT support. Every attempt gives 25 questions drawn fresh, so retakes change each time. Every answer is explained; results show a score per topic and a review of each question. A test survives a page refresh, and it submits itself when time runs out. |
+| **Mock interviews** | Role-based interviews with 50 technical, HR and behavioral questions, drawn fresh from a 100-question bank for every session. Answers can be typed or dictated by voice in supported browsers; where the browser cannot dictate, recorded audio can be transcribed by Gemini (`VOICE_TRANSCRIPTION_PROVIDER=gemini`). Answers save as you go and you can resume later; the report gives a score out of 10, feedback, strengths, improvements and a suggested answer per question. The question bank loads from a management command; the mock evaluator is used by default and Gemini can be enabled in `.env`. |
 | **Dashboard & profile** | Everything comes from your own data: profile completion, recommendations (target roles first), upcoming interviews, next actions. |
 | **Security** | JWT with refresh rotation and logout blacklist, password strength rules, rate limiting on login/sign-up/password change, owner-only data access, no secrets in the code, private resume files. |
 
-**Optional AI features:** interview feedback, resume review, scanned-PDF OCR and
-server-side voice transcription all work through Gemini and are off (or use the
-built-in review) by default, so the app runs without any AI key. See
+**Optional AI features:** interview feedback, scanned-PDF OCR and server-side
+voice transcription all work through Gemini and are off (or use the built-in
+evaluator) by default, so the app runs without any AI key. See
 `backend/.env.example` for the provider switches.
 
 ## How the match score works
@@ -45,7 +44,7 @@ preview of each posting, so scores are labelled with a confidence level.
 - **Backend:** Python 3.12, Django 5.2, Django REST Framework, SimpleJWT (with token blacklist)
 - **Database:** MySQL (PyMySQL)
 - **Frontend:** React 19, Vite, React Router, Axios
-- **Integrations:** Adzuna API, Jooble API, optional Gemini (interview feedback, resume review, OCR, voice transcription; off or mock by default)
+- **Integrations:** Adzuna API, Jooble API, optional Gemini (interview feedback, OCR, voice transcription; off or mock by default)
 - **Hosting plan:** Render (API + static site), TiDB Cloud (MySQL-compatible), GitHub Actions (daily sync)
 
 ```
@@ -60,7 +59,7 @@ preview of each posting, so scores are labelled with a confidence level.
 |---|---|
 | Account | `POST /api/users/register/` `login/` `token/refresh/` `logout/` `change-password/` — `GET/PATCH /api/users/profile/` |
 | Jobs | `GET /api/jobs/` (search, filter, sort, paginate) `/api/jobs/<id>/` — `GET /api/jobs/<id>/match/` `/api/jobs/matches/?ids=1,2` |
-| Resumes | `GET/POST /api/resumes/` `GET/PATCH/DELETE /api/resumes/<id>/` `…/download/` `…/set-primary/` `POST …/<id>/analyze/` `GET …/<id>/analysis/` |
+| Resumes | `GET/POST /api/resumes/` `GET/PATCH/DELETE /api/resumes/<id>/` `…/download/` `…/set-primary/` |
 | Tracker | `/api/applications/` (CRUD, `?status=` `?search=` `?ordering=`) `…/stats/` |
 | Practice tests | `GET /api/assessments/` `POST …/<id>/start/` `POST …/attempts/<id>/submit/` `GET …/attempts/<id>/result/` `GET …/performance/` |
 | Mock interviews | `GET /api/interviews/questions/` `GET /api/interviews/sessions/` `POST /api/interviews/sessions/create/` `POST …/<id>/start/` `POST …/<id>/responses/<response_id>/submit/` `POST …/<id>/responses/<response_id>/transcribe/` `POST …/<id>/complete/` `POST …/<id>/evaluate/` `GET …/<id>/` |

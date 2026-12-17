@@ -271,6 +271,68 @@ class InterviewModuleTests(APITestCase):
         self.assertEqual(item["skill"], "Python")
         self.assertEqual(item["difficulty"], "Easy")
 
+    def test_start_selects_50_questions_and_changes_each_time(self):
+        InterviewQuestion.objects.all().delete()
+
+        created = []
+        for index in range(45):
+            created.append(
+                InterviewQuestion(
+                    question_text=f"Technical question {index}",
+                    category="technical",
+                    skill="Python",
+                    difficulty="Easy",
+                )
+            )
+        for index in range(30):
+            created.append(
+                InterviewQuestion(
+                    question_text=f"HR question {index}",
+                    category="hr",
+                    skill="Communication",
+                    difficulty="Easy",
+                )
+            )
+        for index in range(25):
+            created.append(
+                InterviewQuestion(
+                    question_text=f"Behavioral question {index}",
+                    category="behavioral",
+                    skill="Teamwork",
+                    difficulty="Medium",
+                )
+            )
+        InterviewQuestion.objects.bulk_create(created)
+
+        first_session = self.create_session()
+        second_session = self.create_session()
+
+        first = self.client.post(
+            reverse("interview-session-start", kwargs={"pk": first_session.id})
+        )
+        second = self.client.post(
+            reverse("interview-session-start", kwargs={"pk": second_session.id})
+        )
+
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(first.data["questions"]), 50)
+        self.assertEqual(len(second.data["questions"]), 50)
+
+        first_texts = {item["question"] for item in first.data["questions"]}
+        second_texts = {item["question"] for item in second.data["questions"]}
+
+        self.assertEqual(len(first_texts), 50)
+        self.assertEqual(len(second_texts), 50)
+        self.assertNotEqual(first_texts, second_texts)
+
+        first_responses = InterviewResponse.objects.filter(
+            session=first_session
+        ).select_related("question")
+        categories = {
+            response.question.category for response in first_responses
+        }
+        self.assertEqual(categories, {"technical", "hr", "behavioral"})
+
 
 # =========================================================
 # INTERVIEW EVALUATION SERVICE TESTS

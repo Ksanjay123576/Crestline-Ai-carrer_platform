@@ -14,10 +14,14 @@ class SeedInterviewQuestionsTests(TestCase):
         call_command("seed_interview_questions", stdout=out)
 
         questions = InterviewQuestion.objects.all()
-        self.assertGreaterEqual(questions.count(), 30)
+        self.assertGreaterEqual(questions.count(), 100)
         self.assertTrue(questions.filter(is_active=False).count() == 0)
         for category in ("technical", "hr", "behavioral"):
-            self.assertTrue(questions.filter(category=category).exists())
+            self.assertGreaterEqual(
+                questions.filter(category=category).count(),
+                25,
+                category,
+            )
 
         for question in questions:
             self.assertTrue(question.question_text.strip())

@@ -9,8 +9,6 @@ import {
   CheckCircle2,
   AlertCircle,
   LoaderCircle,
-  Sparkles,
-  Check,
 } from "lucide-react";
 
 import api from "../api/axios";
@@ -70,7 +68,6 @@ export default function Resume() {
   const [message, setMessage] = useState("");
 
   const [refreshKey, setRefreshKey] = useState(0);
-  const [analyzingId, setAnalyzingId] = useState(null);
 
   const refreshResumes = () => setRefreshKey((key) => key + 1);
 
@@ -134,7 +131,7 @@ export default function Resume() {
       setError("");
       setMessage("");
 
-      await api.post("/resumes/", formData, {
+      const response = await api.post("/resumes/", formData, {
         headers: {
           "Content-Type": "multipart/form-data",
         },
@@ -146,7 +143,14 @@ export default function Resume() {
       const fileInput = document.getElementById("resume-file");
       if (fileInput) fileInput.value = "";
 
-      setMessage("Resume uploaded successfully.");
+      const skills = response.data?.extracted_skills || [];
+      setMessage(
+        skills.length > 0
+          ? `Resume uploaded. Found ${skills.length} skill${
+              skills.length === 1 ? "" : "s"
+            } on your resume.`
+          : "Resume uploaded. No known skills were found on this resume."
+      );
       refreshResumes();
     } catch (err) {
       setError(getApiError(err, "Resume upload failed. Please try again."));
@@ -198,36 +202,6 @@ export default function Resume() {
       );
     } finally {
       setActionId(null);
-    }
-  };
-
-  const handleAnalyze = async (resumeId) => {
-    if (analyzingId !== null) return;
-
-    try {
-      setAnalyzingId(resumeId);
-      setError("");
-      setMessage("");
-
-      const response = await api.post(`/resumes/${resumeId}/analyze/`);
-
-      setResumes((previous) =>
-        previous.map((item) =>
-          item.id === resumeId
-            ? { ...item, analysis: response.data }
-            : item
-        )
-      );
-      setMessage("Resume review is ready.");
-    } catch (err) {
-      setError(
-        getApiError(
-          err,
-          "Unable to review this resume right now. Please try again."
-        )
-      );
-    } finally {
-      setAnalyzingId(null);
     }
   };
 
@@ -320,7 +294,7 @@ export default function Resume() {
 
           <a href="/resumes" className="sidebar-link active">
             <FileText size={19} />
-            Resume Analysis
+            Resumes
           </a>
         </nav>
       </aside>
@@ -329,7 +303,7 @@ export default function Resume() {
         <header className="topbar">
           <div>
             <span className="topbar-heading">Workspace</span>
-            <span className="topbar-subheading"> / Resume Analysis</span>
+            <span className="topbar-subheading"> / Resumes</span>
           </div>
         </header>
 
@@ -337,11 +311,10 @@ export default function Resume() {
           <section className="resume-heading">
             <div>
               <p className="resume-eyebrow">YOUR CAREER PROFILE</p>
-              <h1>Resume Management</h1>
+              <h1>Your resumes</h1>
               <p>
-                Upload and manage your resumes. Crestline extracts skills from
-                your PDF or DOCX to find skill gaps and can review your resume
-                for ATS readability, strengths and improvements.
+                Upload and manage your resumes. Crestline reads your PDF or
+                DOCX and shows all the skills it finds in each resume.
               </p>
             </div>
           </section>
@@ -479,7 +452,12 @@ export default function Resume() {
                       </p>
 
                       <div className="resume-skills">
-                        <strong>Extracted skills:</strong>
+                        <strong>
+                          Skills found
+                          {resume.extracted_skills?.length > 0
+                            ? ` (${resume.extracted_skills.length})`
+                            : ""}
+                        </strong>
 
                         {resume.extracted_skills?.length > 0 ? (
                           <div className="resume-skill-tags">
@@ -489,133 +467,18 @@ export default function Resume() {
                           </div>
                         ) : (
                           <span className="no-skills">
-                            No skills extracted
+                            No known skills were found in this resume.
                           </span>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {resume.analysis && (
-                    <div className="resume-analysis">
-                      <div className="resume-analysis-head">
-                        <div className="resume-score-badge">
-                          <strong>{resume.analysis.overall_score}</strong>
-                          <span>/ 100</span>
-                        </div>
-
-                        <div>
-                          <span className="resume-analysis-label">
-                            {resume.analysis.provider === "gemini"
-                              ? "AI resume review · Gemini"
-                              : "Built-in resume review"}
-                          </span>
-                          <p className="resume-analysis-summary">
-                            {resume.analysis.summary}
-                          </p>
-                        </div>
-                      </div>
-
-                      {(resume.analysis.strengths?.length > 0 ||
-                        resume.analysis.improvements?.length > 0) && (
-                        <div className="resume-analysis-grid">
-                          {resume.analysis.strengths?.length > 0 && (
-                            <div>
-                              <h4>Strengths</h4>
-                              <ul className="resume-points good">
-                                {resume.analysis.strengths.map((item) => (
-                                  <li key={item}>
-                                    <Check size={14} />
-                                    {item}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-
-                          {resume.analysis.improvements?.length > 0 && (
-                            <div>
-                              <h4>Improvements</h4>
-                              <ul className="resume-points improve">
-                                {resume.analysis.improvements.map((item) => (
-                                  <li key={item}>
-                                    <Sparkles size={14} />
-                                    {item}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {(resume.analysis.suggested_roles?.length > 0 ||
-                        resume.analysis.missing_keywords?.length > 0) && (
-                        <div className="resume-analysis-meta">
-                          {resume.analysis.suggested_roles?.length > 0 && (
-                            <div>
-                              <span>Suggested roles</span>
-                              <div className="resume-skill-tags">
-                                {resume.analysis.suggested_roles.map(
-                                  (role) => (
-                                    <span key={role}>{role}</span>
-                                  )
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          {resume.analysis.missing_keywords?.length > 0 && (
-                            <div>
-                              <span>Missing keywords</span>
-                              <div className="resume-skill-tags missing">
-                                {resume.analysis.missing_keywords.map(
-                                  (keyword) => (
-                                    <span key={keyword}>{keyword}</span>
-                                  )
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
                   <div className="resume-card-actions">
                     <button
                       type="button"
-                      className="resume-action-button resume-analyze-button"
-                      disabled={
-                        actionId === resume.id ||
-                        analyzingId === resume.id ||
-                        analyzingId !== null
-                      }
-                      onClick={() => handleAnalyze(resume.id)}
-                    >
-                      {analyzingId === resume.id ? (
-                        <>
-                          <LoaderCircle
-                            size={16}
-                            className="resume-spinner"
-                          />
-                          Reviewing...
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles size={16} />
-                          {resume.analysis ? "Re-analyze" : "Analyze resume"}
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
                       className="resume-action-button"
-                      disabled={
-                        actionId === resume.id ||
-                        analyzingId === resume.id
-                      }
+                      disabled={actionId === resume.id}
                       onClick={() => handleDownload(resume)}
                     >
                       <Download size={16} />
@@ -629,10 +492,7 @@ export default function Resume() {
                         type="file"
                         hidden
                         accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                        disabled={
-                          actionId === resume.id ||
-                          analyzingId === resume.id
-                        }
+                        disabled={actionId === resume.id}
                         onChange={(event) => {
                           handleReplace(resume.id, event.target.files?.[0]);
                           event.target.value = "";
@@ -644,10 +504,7 @@ export default function Resume() {
                       <button
                         type="button"
                         className="resume-action-button"
-                        disabled={
-                          actionId === resume.id ||
-                          analyzingId === resume.id
-                        }
+                        disabled={actionId === resume.id}
                         onClick={() => handleSetPrimary(resume.id)}
                       >
                         <Star size={16} />
@@ -658,10 +515,7 @@ export default function Resume() {
                     <button
                       type="button"
                       className="resume-delete-button"
-                      disabled={
-                        actionId === resume.id ||
-                        analyzingId === resume.id
-                      }
+                      disabled={actionId === resume.id}
                       onClick={() => handleDelete(resume.id)}
                     >
                       <Trash2 size={16} />

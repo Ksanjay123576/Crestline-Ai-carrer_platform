@@ -32,7 +32,7 @@ const FEATURES = [
   {
     icon: ListChecks,
     title: "Practice tests",
-    text: "Timed multiple-choice tests in Python, SQL, Django, JavaScript, algorithms, aptitude and IT support. Every answer is explained, and you get a score for each topic.",
+    text: "Timed multiple-choice tests in Python, SQL, Django, JavaScript, algorithms, aptitude and IT support. Every attempt gives you 25 questions drawn fresh, every answer is explained, and you get a score for each topic.",
   },
   {
     icon: Bookmark,
@@ -178,8 +178,8 @@ export default function Landing() {
               </li>
               <li>
                 Mock interviews support typed and voice-dictated answers, using
-                a built-in practice evaluator by default. AI feedback, resume
-                review and OCR can be enabled with Gemini.
+                a built-in practice evaluator by default. AI feedback and OCR
+                can be enabled with Gemini.
               </li>
             </ul>
           </div>

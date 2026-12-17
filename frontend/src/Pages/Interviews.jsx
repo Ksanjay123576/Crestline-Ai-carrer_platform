@@ -153,8 +153,9 @@ export default function Interviews() {
         <p className="pt-eyebrow">MOCK INTERVIEWS</p>
         <h1>Interview practice</h1>
         <p className="pt-intro">
-          Answer realistic technical, HR and behavioral questions in writing or
-          with voice input. Every answer gets a score out of 10 with specific
+          Answer 50 realistic technical, HR and behavioral questions in writing
+          or with voice input. Every new interview draws a fresh set from the
+          question bank. Each answer gets a score out of 10 with specific
           feedback, strengths, improvements and a model answer.
         </p>
 
@@ -166,8 +167,9 @@ export default function Interviews() {
             <div>
               <h2>Start a new mock interview</h2>
               <p className="pt-muted">
-                Enter the role you are preparing for. You will answer up to 10
-                questions, one at a time, and can leave and resume later.
+                Enter the role you are preparing for. You will answer 50
+                questions, drawn fresh each time, one at a time. You can leave
+                and resume later.
               </p>
             </div>
           </div>

@@ -1,4 +1,6 @@
 
+import random
+
 from django.db import transaction
 from django.db.models import Count, Max, Q
 from django.utils import timezone
@@ -9,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import (
+    PRACTICE_QUESTION_COUNT,
     Assessment,
     AssessmentAttempt,
     AssessmentAnswer
@@ -23,6 +26,40 @@ from .serializers import (
     AttemptResultSerializer,
     topic_breakdown
 )
+
+
+def select_practice_questions(
+    questions,
+    total=PRACTICE_QUESTION_COUNT,
+    previous_ids=None,
+):
+    """
+    Draw a fresh set for one attempt.
+
+    Tests smaller than `total` use every question. Larger banks are sampled,
+    and the new set is guaranteed not to repeat the previous attempt's set
+    exactly, so retaking a test always brings something new.
+    """
+    questions = list(questions)
+
+    if len(questions) <= total:
+        return questions
+
+    selected = random.sample(questions, total)
+    selected_ids = {question.id for question in selected}
+    previous = set(previous_ids or [])
+
+    if previous and selected_ids == previous:
+        outside = [
+            question for question in questions
+            if question.id not in selected_ids
+        ]
+
+        if outside:
+            selected[random.randrange(len(selected))] = random.choice(outside)
+
+    random.shuffle(selected)
+    return selected
 
 
 class AssessmentListView(generics.ListAPIView):
@@ -44,7 +81,8 @@ class AssessmentListView(generics.ListAPIView):
             .filter(is_active=True)
             .annotate(
                 my_attempts=Count("attempts", filter=finished, distinct=True),
-                my_best_percentage=Max("attempts__percentage", filter=finished)
+                my_best_percentage=Max("attempts__percentage", filter=finished),
+                bank_question_count=Count("questions", distinct=True),
             )
             .order_by("category", "difficulty", "title")
         )
@@ -123,11 +161,32 @@ class StartAssessmentView(APIView):
         resumed = current is not None
 
         if current is None:
+            previous = (
+                AssessmentAttempt.objects
+                .filter(user=request.user, assessment=assessment)
+                .order_by("-started_at")
+                .only("question_ids")
+                .first()
+            )
+
+            selected = select_practice_questions(
+                questions,
+                previous_ids=previous.question_ids if previous else None,
+            )
+
             current = AssessmentAttempt.objects.create(
                 user=request.user,
                 assessment=assessment,
-                total_points=sum(question.points for question in questions)
+                total_points=sum(question.points for question in selected),
+                question_ids=[question.id for question in selected],
             )
+        else:
+            selected = current.selected_questions()
+
+        order_map = {
+            question.id: position
+            for position, question in enumerate(selected, start=1)
+        }
 
         return Response(
             {
@@ -143,7 +202,11 @@ class StartAssessmentView(APIView):
                 "started_at": current.started_at,
                 "ends_at": current.deadline,
                 "remaining_seconds": current.remaining_seconds(now),
-                "questions": QuestionSerializer(questions, many=True).data
+                "questions": QuestionSerializer(
+                    selected,
+                    many=True,
+                    context={"order_map": order_map},
+                ).data
             },
             status=(
                 status.HTTP_200_OK if resumed else status.HTTP_201_CREATED
@@ -225,11 +288,15 @@ class SubmitAssessmentView(APIView):
                 {"answers": "Duplicate question IDs are not allowed."}
             )
 
-        questions = {
+        allowed_questions = {
             question.id: question
-            for question in attempt.assessment.questions.filter(
-                id__in=question_ids
-            )
+            for question in attempt.selected_questions()
+        }
+
+        questions = {
+            question_id: question
+            for question_id, question in allowed_questions.items()
+            if question_id in question_ids
         }
 
         if len(questions) != len(question_ids):
@@ -237,7 +304,7 @@ class SubmitAssessmentView(APIView):
                 {
                     "answers": (
                         "One or more questions do not belong "
-                        "to this assessment."
+                        "to this assessment attempt."
                     )
                 }
             )
@@ -331,7 +398,7 @@ class AssessmentAttemptListView(generics.ListAPIView):
                 ]
             )
             .select_related("assessment")
-            .prefetch_related("answers__question")
+            .prefetch_related("answers__question", "assessment__questions")
         )
 
 
@@ -384,7 +451,7 @@ class PerformanceView(APIView):
         for attempt in attempts:
             answers = {a.question_id: a for a in attempt.answers.all()}
 
-            for row in topic_breakdown(list(attempt.assessment.questions.all()), answers):
+            for row in topic_breakdown(attempt.selected_questions(), answers):
                 entry = topics.setdefault(
                     row["topic"], {"topic": row["topic"], "correct": 0, "total": 0}
                 )

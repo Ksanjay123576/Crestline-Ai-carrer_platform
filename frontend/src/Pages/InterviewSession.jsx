@@ -391,9 +391,9 @@ export default function InterviewSession() {
               <div>
                 <h2>Ready when you are</h2>
                 <p className="pt-muted">
-                  This interview has up to 10 questions covering technical, HR
-                  and behavioral topics. Answer in your own words and explain
-                  with examples where you can.
+                  This interview has 50 questions covering technical, HR and
+                  behavioral topics. Answer in your own words and explain with
+                  examples where you can.
                 </p>
               </div>
             </div>

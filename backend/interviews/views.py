@@ -1,4 +1,6 @@
 
+import random
+
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
@@ -29,6 +31,49 @@ from .transcription import (
     normalize_audio_mime,
     transcribe_audio,
 )
+
+
+INTERVIEW_QUESTION_COUNT = 50
+INTERVIEW_CATEGORY_QUOTAS = (
+    ("technical", 30),
+    ("hr", 10),
+    ("behavioral", 10),
+)
+
+
+def select_interview_questions(queryset, total=INTERVIEW_QUESTION_COUNT):
+    """
+    Pick a fresh set of questions for each interview.
+
+    When the bank is large enough, keep a sensible mix of technical, HR and
+    behavioral questions. Any shortfall is filled from the remaining pool, so
+    small banks (and tests) still work.
+    """
+    questions = list(queryset)
+
+    if len(questions) <= total:
+        random.shuffle(questions)
+        return questions
+
+    selected = []
+    chosen_ids = set()
+
+    for category, quota in INTERVIEW_CATEGORY_QUOTAS:
+        pool = [item for item in questions if item.category == category]
+        if not pool or quota <= 0:
+            continue
+        picked = random.sample(pool, min(quota, len(pool)))
+        selected.extend(picked)
+        chosen_ids.update(item.pk for item in picked)
+
+    remaining = [item for item in questions if item.pk not in chosen_ids]
+    needed = total - len(selected)
+
+    if needed > 0:
+        selected.extend(random.sample(remaining, min(needed, len(remaining))))
+
+    random.shuffle(selected)
+    return selected[:total]
 
 
 class InterviewQuestionListView(generics.ListAPIView):
@@ -138,9 +183,7 @@ class StartInterviewSessionView(APIView):
                 "detail": "No interview questions are available."
             })
 
-        selected_questions = list(
-            questions.order_by("?")[:10]
-        )
+        selected_questions = select_interview_questions(questions)
 
         session.status = "in_progress"
         session.started_at = timezone.now()

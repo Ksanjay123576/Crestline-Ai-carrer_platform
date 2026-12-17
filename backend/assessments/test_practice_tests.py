@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from .models import (
+    PRACTICE_QUESTION_COUNT,
     SUBMIT_GRACE_SECONDS,
     Assessment,
     AssessmentAnswer,
@@ -44,7 +45,11 @@ class QuestionBankTests(SimpleTestCase):
         self.assertEqual(len(titles), len(set(titles)))
 
         for item in ASSESSMENTS:
-            self.assertGreaterEqual(len(item["questions"]), 10, item["title"])
+            self.assertGreater(
+                len(item["questions"]),
+                PRACTICE_QUESTION_COUNT,
+                item["title"],
+            )
             self.assertIn(item["difficulty"], ("easy", "medium", "hard"))
             self.assertGreater(item["duration_minutes"], 0)
 
@@ -399,6 +404,92 @@ class SubmitTests(PracticeTestCase):
         attempt_id = self.start().data["attempt_id"]
 
         self.assertEqual(self.client.get(f"{BASE}attempts/{attempt_id}/result/").status_code, 404)
+
+
+class FreshQuestionSetTests(PracticeTestCase):
+
+    def setUp(self):
+        super().setUp()
+
+        for order in range(5, 31):
+            self.question(
+                self.python,
+                order,
+                "Lists",
+                f"Extra question {order}?",
+                ["a", "b"],
+                "a",
+            )
+
+    def test_start_draws_25_questions_in_a_new_order(self):
+        response = self.start()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(len(response.data["questions"]), 25)
+
+        ids = [question["id"] for question in response.data["questions"]]
+        self.assertEqual(len(set(ids)), 25)
+        self.assertEqual(
+            [question["order"] for question in response.data["questions"]],
+            list(range(1, 26)),
+        )
+
+        attempt = AssessmentAttempt.objects.get(pk=response.data["attempt_id"])
+        self.assertEqual(attempt.question_ids, ids)
+        self.assertEqual(attempt.total_points, 25)
+
+        review = self.submit(response.data["attempt_id"], []).data["review"]
+        self.assertEqual([item["order"] for item in review], list(range(1, 26)))
+        self.assertEqual([item["question_id"] for item in review], ids)
+
+    def test_list_shows_the_attempt_size_not_the_whole_bank(self):
+        row = next(
+            item for item in self.client.get(BASE).data
+            if item["title"] == "Python Quiz"
+        )
+
+        self.assertEqual(row["question_count"], PRACTICE_QUESTION_COUNT)
+
+    def test_retaking_draws_a_different_set(self):
+        first = self.start().data
+        self.submit(first["attempt_id"], [])
+        second = self.start().data
+
+        first_ids = {question["id"] for question in first["questions"]}
+        second_ids = {question["id"] for question in second["questions"]}
+
+        self.assertEqual(len(second_ids), 25)
+        self.assertNotEqual(first_ids, second_ids)
+
+    def test_resumed_attempt_keeps_the_same_questions_and_order(self):
+        first = self.start().data
+        second = self.start()
+
+        self.assertEqual(second.status_code, 200)
+        self.assertTrue(second.data["resumed"])
+        self.assertEqual(
+            [question["id"] for question in first["questions"]],
+            [question["id"] for question in second.data["questions"]],
+        )
+
+    def test_submitting_a_question_outside_the_attempt_is_rejected(self):
+        attempt = self.start().data
+        chosen_ids = {question["id"] for question in attempt["questions"]}
+        outside = (
+            Question.objects
+            .filter(assessment=self.python)
+            .exclude(id__in=chosen_ids)
+            .first()
+        )
+
+        self.assertIsNotNone(outside)
+
+        response = self.submit(
+            attempt["attempt_id"],
+            [{"question_id": outside.id, "selected_answer": outside.options[0]}],
+        )
+
+        self.assertEqual(response.status_code, 400)
 
 
 class PerformanceTests(PracticeTestCase):
