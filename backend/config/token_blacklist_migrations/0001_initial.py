@@ -3,6 +3,28 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def drop_leftover_tables(apps, schema_editor):
+    """
+    Remove tables left behind by a failed run of SimpleJWT's original
+    0001 migration (TiDB/MySQL DDL is not rolled back with the migration).
+
+    The original migration creates these tables and then fails when it tries
+    to add the unique token OneToOneField with ALTER TABLE. Because the
+    migration was not recorded, the next deploy retries it and would hit
+    "table already exists" unless the partial tables are removed first.
+    """
+    tables = schema_editor.connection.introspection.table_names()
+    with schema_editor.connection.cursor() as cursor:
+        for table in (
+            "token_blacklist_blacklistedtoken",
+            "token_blacklist_outstandingtoken",
+        ):
+            if table in tables:
+                cursor.execute(
+                    f"DROP TABLE {schema_editor.quote_name(table)}"
+                )
+
+
 class Migration(migrations.Migration):
     """
     TiDB-compatible replacement for SimpleJWT's token_blacklist migrations.
@@ -24,6 +46,10 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RunPython(
+            drop_leftover_tables,
+            reverse_code=migrations.RunPython.noop,
+        ),
         migrations.CreateModel(
             name="OutstandingToken",
             fields=[
