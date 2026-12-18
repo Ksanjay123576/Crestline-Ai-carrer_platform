@@ -22,9 +22,6 @@ export default function Assessments() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [category, setCategory] = useState("all");
-  const [difficulty, setDifficulty] = useState("all");
-
   useEffect(() => {
     let cancelled = false;
 
@@ -53,15 +50,6 @@ export default function Assessments() {
       cancelled = true;
     };
   }, []);
-
-  const categories = [...new Set(tests.map((test) => test.category))].sort();
-
-  const visible = tests.filter(
-    (test) =>
-      (category === "all" || test.category === category) &&
-      (difficulty === "all" ||
-        (test.difficulty_levels || [test.difficulty]).includes(difficulty))
-  );
 
   const weakTopics = performance?.topics?.filter((topic) => topic.percentage < 70) || [];
 
@@ -158,45 +146,11 @@ export default function Assessments() {
               </section>
             )}
 
-            <div className="pt-filters">
-              <label>
-                Category
-                <select
-                  value={category}
-                  onChange={(event) => setCategory(event.target.value)}
-                >
-                  <option value="all">All categories</option>
-                  {categories.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                Difficulty
-                <select
-                  value={difficulty}
-                  onChange={(event) => setDifficulty(event.target.value)}
-                >
-                  <option value="all">Any difficulty</option>
-                  {Object.entries(DIFFICULTY_LABELS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
             {tests.length === 0 ? (
               <p className="pt-muted">No practice tests are available yet.</p>
-            ) : visible.length === 0 ? (
-              <p className="pt-muted">No tests match these filters.</p>
             ) : (
               <div className="pt-grid">
-                {visible.map((test) => (
+                {tests.map((test) => (
                   <article className="pt-test" key={test.id}>
                     <div className="pt-tags">
                       <span className="pt-tag">{test.category}</span>
