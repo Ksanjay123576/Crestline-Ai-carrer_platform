@@ -43,6 +43,7 @@ class Command(BaseCommand):
                     defaults={
                         "question_text": item["text"],
                         "topic": item["topic"],
+                        "difficulty": item["difficulty"],
                         "options": item["options"],
                         "correct_answer": item["correct_answer"],
                         "explanation": item["explanation"],

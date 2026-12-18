@@ -59,7 +59,8 @@ export default function Assessments() {
   const visible = tests.filter(
     (test) =>
       (category === "all" || test.category === category) &&
-      (difficulty === "all" || test.difficulty === difficulty)
+      (difficulty === "all" ||
+        (test.difficulty_levels || [test.difficulty]).includes(difficulty))
   );
 
   const weakTopics = performance?.topics?.filter((topic) => topic.percentage < 70) || [];
@@ -81,9 +82,10 @@ export default function Assessments() {
         <p className="pt-eyebrow">PRACTICE</p>
         <h1>Practice tests</h1>
         <p className="pt-intro">
-          Timed multiple-choice tests with explanations for every answer. Each
-          attempt gives you 25 questions drawn fresh from the question bank, so
-          every retake is different.
+          Timed multiple-choice tests with explanations for every answer. Every
+          test mixes easy, medium and hard questions, and each attempt gives you
+          25 questions drawn fresh from the question bank, so every retake is
+          different.
         </p>
 
         {error && <div className="pt-message pt-message-error">{error}</div>}
@@ -200,6 +202,20 @@ export default function Assessments() {
 
                     <h3>{test.title}</h3>
                     <p>{test.description}</p>
+
+                    {test.difficulty_levels?.length > 0 && (
+                      <div className="pt-levels">
+                        {test.difficulty_levels.map((level) => (
+                          <span
+                            key={level}
+                            className={`pt-tag level-${level}`}
+                          >
+                            {DIFFICULTY_LABELS[level]}{" "}
+                            {test.difficulty_counts?.[level] ?? ""}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
                     <div className="pt-meta">
                       <span>

@@ -1,3 +1,4 @@
+import logging
 import os
 
 from django.conf import settings
@@ -24,6 +25,28 @@ from .serializers import (
 from .services import extract_resume
 from .skill_extraction import extract_skills
 from .throttles import ResumeAnalyzeRateThrottle
+
+logger = logging.getLogger(__name__)
+
+
+def run_resume_analysis(resume):
+    """
+    Generate and store the ATS review for a resume.
+
+    Called automatically after an upload or replacement. A review failure
+    (for example, a Gemini outage) must never discard the uploaded file, so
+    errors are logged and the caller continues with no review attached.
+    """
+    try:
+        analyze_resume(resume)
+    except ResumeAnalysisError:
+        logger.warning(
+            "Automatic resume analysis failed for resume %s", resume.pk
+        )
+    finally:
+        # Drop the related object cached on this instance so serializers
+        # read the freshly saved review (or its absence).
+        resume._state.fields_cache.pop("analysis", None)
 
 
 CONTENT_TYPES = {
@@ -61,8 +84,11 @@ class ResumeListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Resume.objects.filter(user=self.request.user).select_related(
-            "analysis"
+        # Newest upload first, so a freshly uploaded resume is always on top.
+        return (
+            Resume.objects.filter(user=self.request.user)
+            .select_related("analysis")
+            .order_by("-uploaded_at", "-id")
         )
 
     def perform_create(self, serializer):
@@ -85,13 +111,16 @@ class ResumeListCreateView(generics.ListCreateAPIView):
         if not title:
             title = os.path.splitext(extra["original_filename"])[0][:255]
 
-        serializer.save(
+        resume = serializer.save(
             user=user,
             title=title,
             # The first resume a user uploads becomes their primary one.
             is_primary=not Resume.objects.filter(user=user).exists(),
             **extra,
         )
+
+        # Every new resume gets an ATS score and suggestions immediately.
+        run_resume_analysis(resume)
 
 
 class ResumeDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -136,6 +165,11 @@ class ResumeDetailView(generics.RetrieveUpdateDestroyAPIView):
         # Remove the replaced file only after the new one is saved.
         if old_file_name and old_file_name != resume.file.name:
             resume.file.storage.delete(old_file_name)
+
+        # A replaced file is a new resume, so generate a fresh ATS review
+        # for it (the old review was removed above).
+        if file_replaced:
+            run_resume_analysis(resume)
 
     def perform_destroy(self, instance):
 

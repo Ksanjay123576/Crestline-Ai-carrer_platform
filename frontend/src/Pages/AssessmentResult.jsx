@@ -5,6 +5,8 @@ import { ArrowLeft, Check, X } from "lucide-react";
 import api from "../api/axios";
 import "./Practice.css";
 
+const DIFFICULTY_LABELS = { easy: "Easy", medium: "Medium", hard: "Hard" };
+
 function verdict(percentage) {
   if (percentage >= 80) return "Excellent work";
   if (percentage >= 60) return "Good job";
@@ -199,6 +201,11 @@ export default function AssessmentResult() {
                   {!item.answered && " · not answered"}
                 </span>
                 {item.topic && <span className="pt-tag">{item.topic}</span>}
+                {item.difficulty && (
+                  <span className={`pt-tag level-${item.difficulty}`}>
+                    {DIFFICULTY_LABELS[item.difficulty]}
+                  </span>
+                )}
               </div>
 
               <p className="pt-question-text">{item.question_text}</p>

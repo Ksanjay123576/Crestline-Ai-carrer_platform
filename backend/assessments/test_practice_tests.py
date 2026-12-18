@@ -65,9 +65,24 @@ class QuestionBankTests(SimpleTestCase):
                     options.count(question["correct_answer"]), 1,
                     f"correct answer must appear exactly once: {label}",
                 )
+                self.assertIn(
+                    question["difficulty"], ("easy", "medium", "hard"), label
+                )
                 self.assertTrue(question["explanation"].strip(), label)
                 self.assertTrue(question["topic"].strip(), label)
                 self.assertTrue(question["text"].strip(), label)
+
+    def test_every_assessment_has_easy_medium_and_hard_questions(self):
+        for item in ASSESSMENTS:
+            levels = collections.Counter(
+                question["difficulty"] for question in item["questions"]
+            )
+
+            self.assertEqual(
+                levels,
+                collections.Counter({"easy": 10, "medium": 10, "hard": 10}),
+                item["title"],
+            )
 
     def test_topics_are_broad_enough_to_mean_something(self):
         for item in ASSESSMENTS:
@@ -187,9 +202,10 @@ class PracticeTestCase(APITestCase):
         self.question(self.sql, 1, "Joins", "S1?", ["a", "b"], "a")
 
     @staticmethod
-    def question(assessment, order, topic, text, options, correct):
+    def question(assessment, order, topic, text, options, correct, difficulty="medium"):
         return Question.objects.create(
             assessment=assessment, order=order, topic=topic, question_text=text,
+            difficulty=difficulty,
             options=options, correct_answer=correct, explanation=f"Because {correct}.",
         )
 
@@ -221,6 +237,11 @@ class ListTests(PracticeTestCase):
 
         self.assertEqual(by_title["Python Quiz"]["difficulty"], "easy")
         self.assertEqual(by_title["Python Quiz"]["question_count"], 4)
+        self.assertEqual(
+            by_title["Python Quiz"]["difficulty_counts"],
+            {"easy": 0, "medium": 4, "hard": 0},
+        )
+        self.assertEqual(by_title["Python Quiz"]["difficulty_levels"], ["medium"])
         self.assertEqual(by_title["Python Quiz"]["my_attempts"], 0)
         self.assertIsNone(by_title["Python Quiz"]["my_best_percentage"])
 
@@ -404,6 +425,56 @@ class SubmitTests(PracticeTestCase):
         attempt_id = self.start().data["attempt_id"]
 
         self.assertEqual(self.client.get(f"{BASE}attempts/{attempt_id}/result/").status_code, 404)
+
+
+class DifficultyMixTests(PracticeTestCase):
+
+    def setUp(self):
+        super().setUp()
+
+        self.mixed = Assessment.objects.create(
+            title="Mixed Quiz",
+            skill="Python",
+            category="Python",
+            difficulty="medium",
+            duration_minutes=20,
+        )
+
+        for order in range(1, 31):
+            if order <= 10:
+                level = "easy"
+            elif order <= 20:
+                level = "medium"
+            else:
+                level = "hard"
+
+            self.question(
+                self.mixed,
+                order,
+                "Mixed topics",
+                f"Mixed question {order}?",
+                ["a", "b"],
+                "a",
+                difficulty=level,
+            )
+
+    def test_an_attempt_includes_easy_medium_and_hard_questions(self):
+        data = self.start(self.mixed).data
+        levels = [question["difficulty"] for question in data["questions"]]
+        counts = collections.Counter(levels)
+
+        self.assertEqual(len(levels), PRACTICE_QUESTION_COUNT)
+        self.assertEqual(set(levels), {"easy", "medium", "hard"})
+        self.assertGreaterEqual(min(counts.values()), 8)
+
+    def test_result_review_keeps_each_question_difficulty(self):
+        attempt = self.start(self.mixed).data
+        review = self.submit(attempt["attempt_id"], []).data["review"]
+
+        self.assertEqual(
+            {item["difficulty"] for item in review},
+            {"easy", "medium", "hard"},
+        )
 
 
 class FreshQuestionSetTests(PracticeTestCase):

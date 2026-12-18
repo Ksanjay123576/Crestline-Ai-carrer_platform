@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { LockKeyhole, UserRound } from "lucide-react";
 
 export default function Login() {
   const { login } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
+  const notice = location.state?.message || "";
 
   const [form, setForm] = useState({
     username: "",
@@ -47,6 +49,8 @@ export default function Login() {
         <p className="auth-subtitle">
           Sign in and continue building your career.
         </p>
+
+        {notice && <p className="form-success">{notice}</p>}
 
         <form onSubmit={handleSubmit}>
           <label>Username</label>

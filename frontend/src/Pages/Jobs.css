@@ -21,7 +21,7 @@
 }
 
 .jobs-content {
-  width: min(1100px, 86%);
+  width: min(1280px, 92%);
   margin: 48px auto;
 }
 
@@ -153,7 +153,35 @@
 }
 
 .job-card {
-  margin-bottom: 16px;
+  margin-bottom: 0;
+}
+
+.jobs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+.jobs-grid .job-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.jobs-grid .job-card:hover {
+  border-color: #d8d4fb;
+  box-shadow: 0 12px 30px rgba(35, 30, 90, 0.08);
+  transform: translateY(-2px);
+}
+
+.job-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 .job-card-top {
@@ -225,16 +253,29 @@
   font-size: 14px;
   line-height: 1.7;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .job-card-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: auto;
   padding-top: 15px;
   border-top: 1px solid var(--border);
+}
+
+.jobs-grid .job-card-footer {
+  margin-top: auto;
+}
+
+.jobs-grid .job-card-actions {
+  flex-wrap: wrap;
 }
 
 .job-apply-button {

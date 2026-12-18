@@ -46,7 +46,15 @@ export function AuthProvider({ children }) {
     localStorage.setItem("crestline_access", data.access);
     localStorage.setItem("crestline_refresh", data.refresh);
 
-    await fetchProfile();
+    try {
+      await fetchProfile();
+    } catch (error) {
+      localStorage.removeItem("crestline_access");
+      localStorage.removeItem("crestline_refresh");
+      setUser(null);
+      throw error;
+    }
+
     return data;
   };
 

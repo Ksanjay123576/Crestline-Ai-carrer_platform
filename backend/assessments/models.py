@@ -45,6 +45,8 @@ class Assessment(models.Model):
 
 class Question(models.Model):
 
+    Difficulty = Assessment.Difficulty
+
     assessment = models.ForeignKey(
         Assessment,
         on_delete=models.CASCADE,
@@ -54,6 +56,12 @@ class Question(models.Model):
     question_text = models.TextField()
 
     topic = models.CharField(max_length=100, blank=True)
+
+    difficulty = models.CharField(
+        max_length=10,
+        choices=Assessment.Difficulty.choices,
+        default=Assessment.Difficulty.MEDIUM,
+    )
 
     options = models.JSONField()
 

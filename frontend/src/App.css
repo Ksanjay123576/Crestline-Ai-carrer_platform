@@ -147,6 +147,17 @@
   overflow-wrap: anywhere;
 }
 
+.form-success {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #e7f7ee;
+  color: #15803d;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
 .loading-screen {
   min-height: 100vh;
   display: grid;

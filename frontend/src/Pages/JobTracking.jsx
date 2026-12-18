@@ -158,7 +158,7 @@ function DetailsPanel({ application, busy, onSave }) {
           rows={3}
           value={notes}
           maxLength={5000}
-          placeholder="Contacts, questions to prepare, what was said..."
+          aria-label="Interview notes"
           onChange={(event) => setNotes(event.target.value)}
         />
       </label>
@@ -518,7 +518,7 @@ export default function JobTracking() {
                 Job link (optional)
                 <input
                   type="url"
-                  placeholder="https://..."
+                  aria-label="Job link"
                   value={form.job_url}
                   onChange={(event) =>
                     setForm({ ...form, job_url: event.target.value })
@@ -551,7 +551,7 @@ export default function JobTracking() {
           <input
             className="tracking-search"
             type="search"
-            placeholder="Search by job, company or notes"
+            aria-label="Search saved jobs"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />

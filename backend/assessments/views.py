@@ -14,7 +14,8 @@ from .models import (
     PRACTICE_QUESTION_COUNT,
     Assessment,
     AssessmentAttempt,
-    AssessmentAnswer
+    AssessmentAnswer,
+    Question,
 )
 
 from .serializers import (
@@ -36,16 +37,45 @@ def select_practice_questions(
     """
     Draw a fresh set for one attempt.
 
-    Tests smaller than `total` use every question. Larger banks are sampled,
-    and the new set is guaranteed not to repeat the previous attempt's set
-    exactly, so retaking a test always brings something new.
+    Tests smaller than `total` use every question. Larger banks are sampled
+    with a balanced mix of difficulty levels (easy, medium and hard), so
+    every attempt includes each level the bank offers. The new set is also
+    guaranteed not to repeat the previous attempt's set exactly, so
+    retaking a test always brings something new.
     """
     questions = list(questions)
 
     if len(questions) <= total:
         return questions
 
-    selected = random.sample(questions, total)
+    pools = {}
+
+    for question in questions:
+        level = question.difficulty or Question.Difficulty.MEDIUM
+        pools.setdefault(level, []).append(question)
+
+    levels = [
+        level
+        for level in Assessment.Difficulty.values
+        if pools.get(level)
+    ]
+    levels += [level for level in pools if level not in levels]
+
+    for pool in pools.values():
+        random.shuffle(pool)
+
+    # Take one question from each level in turn so the set is balanced and
+    # every available level is represented whenever `total` allows it.
+    selected = []
+
+    while len(selected) < total and any(pools[level] for level in levels):
+        for level in levels:
+            if len(selected) >= total:
+                break
+
+            if pools[level]:
+                selected.append(pools[level].pop())
+
     selected_ids = {question.id for question in selected}
     previous = set(previous_ids or [])
 
@@ -83,6 +113,21 @@ class AssessmentListView(generics.ListAPIView):
                 my_attempts=Count("attempts", filter=finished, distinct=True),
                 my_best_percentage=Max("attempts__percentage", filter=finished),
                 bank_question_count=Count("questions", distinct=True),
+                easy_count=Count(
+                    "questions",
+                    filter=Q(questions__difficulty=Question.Difficulty.EASY),
+                    distinct=True,
+                ),
+                medium_count=Count(
+                    "questions",
+                    filter=Q(questions__difficulty=Question.Difficulty.MEDIUM),
+                    distinct=True,
+                ),
+                hard_count=Count(
+                    "questions",
+                    filter=Q(questions__difficulty=Question.Difficulty.HARD),
+                    distinct=True,
+                ),
             )
             .order_by("category", "difficulty", "title")
         )

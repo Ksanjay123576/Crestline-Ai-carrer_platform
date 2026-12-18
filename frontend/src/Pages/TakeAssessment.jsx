@@ -7,6 +7,8 @@ import "./Practice.css";
 
 const draftKey = (attemptId) => `crestline_attempt_${attemptId}`;
 
+const DIFFICULTY_LABELS = { easy: "Easy", medium: "Medium", hard: "Hard" };
+
 function loadDraft(attemptId) {
   try {
     const saved = JSON.parse(sessionStorage.getItem(draftKey(attemptId)));
@@ -238,6 +240,11 @@ export default function TakeAssessment() {
               Question {index + 1} of {questions.length}
             </span>
             {question.topic && <span className="pt-tag">{question.topic}</span>}
+            {question.difficulty && (
+              <span className={`pt-tag level-${question.difficulty}`}>
+                {DIFFICULTY_LABELS[question.difficulty]}
+              </span>
+            )}
           </div>
 
           <p className="pt-question-text">{question.question_text}</p>

@@ -24,6 +24,9 @@ const SOURCE_LABELS = {
   jooble: "Jooble",
 };
 
+// The jobs API accepts up to 50 ids per match request and page size 50.
+const PAGE_SIZE = 50;
+
 function sourceLabel(source) {
   return SOURCE_LABELS[source] || source;
 }
@@ -140,7 +143,7 @@ export default function Jobs() {
 
         const params = {
           page,
-          page_size: 10,
+          page_size: PAGE_SIZE,
           ...appliedFilters,
         };
 
@@ -309,7 +312,7 @@ export default function Jobs() {
     }
   };
 
-  const totalPages = Math.ceil(count / 10);
+  const totalPages = Math.ceil(count / PAGE_SIZE);
 
   return (
     <div className="jobs-page">
@@ -450,10 +453,9 @@ export default function Jobs() {
             </div>
           )}
 
-          {!loading &&
-            !error &&
-            jobs.map((job) => {
-              return (
+          {!loading && !error && jobs.length > 0 && (
+            <div className="jobs-grid">
+              {jobs.map((job) => (
                 <article className="job-card" key={job.id}>
                   <div className="job-card-top">
                     <div className="job-icon">
@@ -466,7 +468,9 @@ export default function Jobs() {
                         {job.company_name || "Company not specified"}
                       </p>
                     </div>
+                  </div>
 
+                  <div className="job-card-badges">
                     <span className="job-source">
                       {sourceLabel(job.source)}
                     </span>
@@ -505,10 +509,10 @@ export default function Jobs() {
                   </p>
 
                   <p className="job-description">
-                    {cleanDescription(job.description).slice(0, 260) ||
+                    {cleanDescription(job.description).slice(0, 220) ||
                       "No job description available."}
 
-                    {cleanDescription(job.description).length > 260
+                    {cleanDescription(job.description).length > 220
                       ? "..."
                       : ""}
                   </p>
@@ -550,8 +554,9 @@ export default function Jobs() {
                     </div>
                   </div>
                 </article>
-              );
-            })}
+              ))}
+            </div>
+          )}
 
           {!loading && !error && totalPages > 1 && (
             <div className="jobs-pagination">

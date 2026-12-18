@@ -434,7 +434,13 @@ def _csv_env(name, default):
 # Default searches used by `manage.py sync_jobs` when none are given.
 JOB_SYNC_KEYWORDS = _csv_env(
     "JOB_SYNC_KEYWORDS",
-    "Python Developer fresher,Junior Django Developer,Django Developer",
+    (
+        "Software Developer fresher,Java Developer,Full Stack Developer,"
+        "Frontend Developer,Backend Developer,Data Analyst,QA Engineer,"
+        "Business Analyst,Digital Marketing Executive,HR Recruiter,"
+        "Customer Support Executive,Operations Executive,Python Developer,"
+        "Django Developer,Technical Support Engineer"
+    ),
 )
 JOB_SYNC_LOCATIONS = _csv_env("JOB_SYNC_LOCATIONS", "India")
 

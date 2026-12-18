@@ -96,11 +96,80 @@ class ResumeAnalysisApiTests(ResumeFileTestCase):
         self.assertGreaterEqual(len(response.data["improvements"]), 3)
         self.assertTrue(response.data["suggested_roles"])
 
+    def test_upload_automatically_creates_analysis(self):
+        response = self.post_resume(
+            "ravi.docx", resume_docx(FULL_RESUME), title="Ravi"
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertIsNotNone(response.data["analysis"])
+        self.assertEqual(response.data["analysis"]["provider"], "mock")
+        self.assertGreaterEqual(
+            response.data["analysis"]["overall_score"], 70
+        )
+        self.assertEqual(
+            ResumeAnalysis.objects.filter(resume_id=response.data["id"]).count(),
+            1,
+        )
+
+    def test_upload_succeeds_when_analysis_provider_fails(self):
+        class FailingAnalyzer:
+            name = "gemini"
+
+            def analyze(self, resume):
+                raise ResumeAnalysisError("Provider is down.")
+
+        with patch(
+            "resumes.analysis.get_resume_analyzer",
+            return_value=FailingAnalyzer(),
+        ):
+            response = self.post_resume(
+                "ravi.docx", resume_docx(FULL_RESUME), title="Ravi"
+            )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertIsNone(response.data["analysis"])
+        self.assertTrue(Resume.objects.filter(pk=response.data["id"]).exists())
+        self.assertEqual(ResumeAnalysis.objects.count(), 0)
+
+        # The user can retry the review once the provider is available.
+        retry = self.client.post(
+            reverse("resume-analyze", args=[response.data["id"]])
+        )
+        self.assertEqual(retry.status_code, 200)
+        self.assertGreaterEqual(retry.data["overall_score"], 70)
+
+    def test_newest_upload_appears_first_in_the_list(self):
+        first = self.post_resume(
+            "first.docx", resume_docx(FULL_RESUME), title="Older resume"
+        ).data["id"]
+        second = self.post_resume(
+            "second.docx", make_docx("Skills: SQL and React"),
+            title="Newest resume",
+        ).data["id"]
+
+        response = self.client.get(reverse("resume-list-create"))
+        items = (
+            response.data["results"]
+            if isinstance(response.data, dict)
+            else response.data
+        )
+
+        self.assertEqual(
+            [item["id"] for item in items[:2]], [second, first]
+        )
+
     def test_resume_list_includes_nested_analysis(self):
         resume_id = self.upload_full_resume()
-        before = self.client.get(reverse("resume-list-create")).data
-        before_items = before["results"] if isinstance(before, dict) else before
-        self.assertIsNone(before_items[0]["analysis"])
+
+        response = self.client.get(reverse("resume-list-create"))
+        items = (
+            response.data["results"]
+            if isinstance(response.data, dict)
+            else response.data
+        )
+        self.assertIsNotNone(items[0]["analysis"])
+        self.assertGreaterEqual(items[0]["analysis"]["overall_score"], 70)
 
         self.client.post(reverse("resume-analyze", args=[resume_id]))
 
@@ -114,6 +183,9 @@ class ResumeAnalysisApiTests(ResumeFileTestCase):
 
     def test_get_analysis_returns_404_until_generated(self):
         resume_id = self.upload_full_resume()
+        # Simulate a resume that has no review yet (for example, analysis
+        # was unavailable when it was uploaded).
+        ResumeAnalysis.objects.filter(resume_id=resume_id).delete()
 
         response = self.client.get(reverse("resume-analysis", args=[resume_id]))
 
@@ -151,7 +223,10 @@ class ResumeAnalysisApiTests(ResumeFileTestCase):
 
         self.assertEqual(post.status_code, 404)
         self.assertEqual(get.status_code, 404)
-        self.assertEqual(ResumeAnalysis.objects.count(), 0)
+        # Only Alice's automatic upload review exists; Bob added nothing.
+        self.assertEqual(
+            ResumeAnalysis.objects.filter(resume_id=resume_id).count(), 1
+        )
 
     def test_anonymous_user_cannot_analyze(self):
         resume_id = self.upload_full_resume()
@@ -161,10 +236,9 @@ class ResumeAnalysisApiTests(ResumeFileTestCase):
 
         self.assertEqual(response.status_code, 401)
 
-    def test_replacing_resume_clears_old_analysis(self):
+    def test_replacing_resume_generates_a_new_analysis(self):
         resume_id = self.upload_full_resume()
-        self.client.post(reverse("resume-analyze", args=[resume_id]))
-        self.assertEqual(ResumeAnalysis.objects.count(), 1)
+        old_analysis = ResumeAnalysis.objects.get(resume_id=resume_id)
 
         response = self.client.patch(
             reverse("resume-detail", args=[resume_id]),
@@ -173,8 +247,11 @@ class ResumeAnalysisApiTests(ResumeFileTestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIsNone(response.data["analysis"])
-        self.assertEqual(ResumeAnalysis.objects.count(), 0)
+        self.assertIsNotNone(response.data["analysis"])
+        self.assertEqual(ResumeAnalysis.objects.count(), 1)
+        new_analysis = ResumeAnalysis.objects.get(resume_id=resume_id)
+        self.assertNotEqual(new_analysis.pk, old_analysis.pk)
+        self.assertEqual(new_analysis.overall_score, response.data["analysis"]["overall_score"])
 
     def test_renaming_resume_keeps_analysis(self):
         resume_id = self.upload_full_resume()
@@ -248,6 +325,7 @@ class ResumeAnalysisApiTests(ResumeFileTestCase):
 
     def test_invalid_provider_result_returns_503_and_saves_nothing(self):
         resume_id = self.upload_full_resume()
+        previous = ResumeAnalysis.objects.get(resume_id=resume_id)
 
         class InvalidAnalyzer:
             name = "gemini"
@@ -264,7 +342,11 @@ class ResumeAnalysisApiTests(ResumeFileTestCase):
             )
 
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(ResumeAnalysis.objects.count(), 0)
+        self.assertEqual(ResumeAnalysis.objects.count(), 1)
+        self.assertEqual(
+            ResumeAnalysis.objects.get(resume_id=resume_id).overall_score,
+            previous.overall_score,
+        )
 
     @override_settings(RESUME_ANALYSIS_PROVIDER="gemini", GEMINI_API_KEY="")
     def test_gemini_without_key_returns_clear_503(self):

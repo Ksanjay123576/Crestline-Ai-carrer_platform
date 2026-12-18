@@ -1,4 +1,5 @@
 
+from django.db.models import Count
 from rest_framework import serializers
 
 from .models import (
@@ -25,6 +26,7 @@ class QuestionSerializer(serializers.ModelSerializer):
             "id",
             "question_text",
             "topic",
+            "difficulty",
             "options",
             "points",
             "order"
@@ -44,6 +46,8 @@ class QuestionSerializer(serializers.ModelSerializer):
 class AssessmentSerializer(serializers.ModelSerializer):
 
     question_count = serializers.SerializerMethodField()
+    difficulty_counts = serializers.SerializerMethodField()
+    difficulty_levels = serializers.SerializerMethodField()
 
     my_attempts = serializers.SerializerMethodField()
     my_best_percentage = serializers.SerializerMethodField()
@@ -58,6 +62,8 @@ class AssessmentSerializer(serializers.ModelSerializer):
             "skill",
             "category",
             "difficulty",
+            "difficulty_counts",
+            "difficulty_levels",
             "duration_minutes",
             "question_count",
             "my_attempts",
@@ -77,6 +83,37 @@ class AssessmentSerializer(serializers.ModelSerializer):
             total = obj.questions.count()
 
         return min(total, PRACTICE_QUESTION_COUNT)
+
+    def get_difficulty_counts(self, obj):
+        levels = Assessment.Difficulty.values
+
+        if all(
+            hasattr(obj, f"{level}_count") for level in levels
+        ):
+            return {
+                level: getattr(obj, f"{level}_count") or 0
+                for level in levels
+            }
+
+        counts = {level: 0 for level in levels}
+
+        for row in (
+            obj.questions.exclude(difficulty="")
+            .values("difficulty")
+            .annotate(total=Count("id"))
+        ):
+            if row["difficulty"] in counts:
+                counts[row["difficulty"]] = row["total"]
+
+        return counts
+
+    def get_difficulty_levels(self, obj):
+        counts = self.get_difficulty_counts(obj)
+
+        return [
+            level for level in Assessment.Difficulty.values
+            if counts.get(level)
+        ]
 
     def get_my_best_percentage(self, obj):
         best = getattr(obj, "my_best_percentage", None)
@@ -248,6 +285,7 @@ class AttemptResultSerializer(AssessmentAttemptSerializer):
                 "question_id": question.id,
                 "order": position,
                 "topic": question.topic,
+                "difficulty": question.difficulty,
                 "question_text": question.question_text,
                 "options": question.options,
                 "answered": answer is not None,

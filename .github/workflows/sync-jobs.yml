@@ -28,7 +28,7 @@ jobs:
       JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
       # Fallback keeps an undefined repository variable from producing zero
       # searches. These defaults match backend/config/settings.py.
-      JOB_SYNC_KEYWORDS: "${{ vars.JOB_SYNC_KEYWORDS || 'Python Developer fresher,Junior Django Developer,Django Developer' }}"
+      JOB_SYNC_KEYWORDS: "${{ vars.JOB_SYNC_KEYWORDS || 'Software Developer fresher,Java Developer,Full Stack Developer,Frontend Developer,Backend Developer,Data Analyst,QA Engineer,Business Analyst,Digital Marketing Executive,HR Recruiter,Customer Support Executive,Operations Executive,Python Developer,Django Developer,Technical Support Engineer' }}"
       JOB_SYNC_LOCATIONS: "${{ vars.JOB_SYNC_LOCATIONS || 'India' }}"
     steps:
       - uses: actions/checkout@v4

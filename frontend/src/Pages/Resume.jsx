@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   AlertCircle,
   LoaderCircle,
+  Sparkles,
+  Check,
 } from "lucide-react";
 
 import api from "../api/axios";
@@ -68,6 +70,7 @@ export default function Resume() {
   const [message, setMessage] = useState("");
 
   const [refreshKey, setRefreshKey] = useState(0);
+  const [analyzingId, setAnalyzingId] = useState(null);
 
   const refreshResumes = () => setRefreshKey((key) => key + 1);
 
@@ -144,13 +147,19 @@ export default function Resume() {
       if (fileInput) fileInput.value = "";
 
       const skills = response.data?.extracted_skills || [];
-      setMessage(
-        skills.length > 0
-          ? `Resume uploaded. Found ${skills.length} skill${
-              skills.length === 1 ? "" : "s"
-            } on your resume.`
-          : "Resume uploaded. No known skills were found on this resume."
-      );
+      const analysis = response.data?.analysis;
+
+      if (analysis) {
+        setMessage(
+          `Resume uploaded. ATS score: ${analysis.overall_score}/100. Found ${
+            skills.length
+          } skill${skills.length === 1 ? "" : "s"} on your resume.`
+        );
+      } else {
+        setMessage(
+          "Resume uploaded. The ATS review could not be generated right now; use Re-analyze to try again."
+        );
+      }
       refreshResumes();
     } catch (err) {
       setError(getApiError(err, "Resume upload failed. Please try again."));
@@ -205,6 +214,36 @@ export default function Resume() {
     }
   };
 
+  const handleAnalyze = async (resumeId) => {
+    if (analyzingId !== null) return;
+
+    try {
+      setAnalyzingId(resumeId);
+      setError("");
+      setMessage("");
+
+      const response = await api.post(`/resumes/${resumeId}/analyze/`);
+
+      setResumes((previous) =>
+        previous.map((item) =>
+          item.id === resumeId
+            ? { ...item, analysis: response.data }
+            : item
+        )
+      );
+      setMessage("ATS review is ready.");
+    } catch (err) {
+      setError(
+        getApiError(
+          err,
+          "Unable to review this resume right now. Please try again."
+        )
+      );
+    } finally {
+      setAnalyzingId(null);
+    }
+  };
+
   const handleDownload = async (resume) => {
     try {
       setActionId(resume.id);
@@ -255,13 +294,17 @@ export default function Resume() {
       setError("");
       setMessage("");
 
-      await api.patch(`/resumes/${resumeId}/`, formData, {
+      const response = await api.patch(`/resumes/${resumeId}/`, formData, {
         headers: {
           "Content-Type": "multipart/form-data",
         },
       });
 
-      setMessage("Resume replaced successfully.");
+      setMessage(
+        response.data?.analysis
+          ? "Resume replaced successfully. A new ATS review has been generated."
+          : "Resume replaced successfully. The ATS review could not be generated right now; use Analyze resume to try again."
+      );
       refreshResumes();
     } catch (err) {
       setError(getApiError(err, "Unable to replace this resume."));
@@ -314,7 +357,9 @@ export default function Resume() {
               <h1>Your resumes</h1>
               <p>
                 Upload and manage your resumes. Crestline reads your PDF or
-                DOCX and shows all the skills it finds in each resume.
+                DOCX, shows every skill it finds, gives each resume an ATS
+                score, and suggests what to improve. Your newest upload always
+                appears first.
               </p>
             </div>
           </section>
@@ -474,7 +519,120 @@ export default function Resume() {
                     </div>
                   </div>
 
+                  {resume.analysis && (
+                    <div className="resume-analysis">
+                      <div className="resume-analysis-head">
+                        <div className="resume-score-badge">
+                          <strong>{resume.analysis.overall_score}</strong>
+                          <span>ATS / 100</span>
+                        </div>
+
+                        <div>
+                          <span className="resume-analysis-label">
+                            ATS score ·{" "}
+                            {resume.analysis.provider === "gemini"
+                              ? "Gemini AI review"
+                              : "Built-in resume review"}
+                          </span>
+                          <p className="resume-analysis-summary">
+                            {resume.analysis.summary}
+                          </p>
+                        </div>
+                      </div>
+
+                      {(resume.analysis.strengths?.length > 0 ||
+                        resume.analysis.improvements?.length > 0) && (
+                        <div className="resume-analysis-grid">
+                          {resume.analysis.strengths?.length > 0 && (
+                            <div>
+                              <h4>Strengths</h4>
+                              <ul className="resume-points good">
+                                {resume.analysis.strengths.map((item) => (
+                                  <li key={item}>
+                                    <Check size={14} />
+                                    {item}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          {resume.analysis.improvements?.length > 0 && (
+                            <div>
+                              <h4>Suggestions to improve</h4>
+                              <ul className="resume-points improve">
+                                {resume.analysis.improvements.map((item) => (
+                                  <li key={item}>
+                                    <Sparkles size={14} />
+                                    {item}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {(resume.analysis.suggested_roles?.length > 0 ||
+                        resume.analysis.missing_keywords?.length > 0) && (
+                        <div className="resume-analysis-meta">
+                          {resume.analysis.suggested_roles?.length > 0 && (
+                            <div>
+                              <span>Suggested roles</span>
+                              <div className="resume-skill-tags">
+                                {resume.analysis.suggested_roles.map(
+                                  (role) => (
+                                    <span key={role}>{role}</span>
+                                  )
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {resume.analysis.missing_keywords?.length > 0 && (
+                            <div>
+                              <span>Missing keywords</span>
+                              <div className="resume-skill-tags missing">
+                                {resume.analysis.missing_keywords.map(
+                                  (keyword) => (
+                                    <span key={keyword}>{keyword}</span>
+                                  )
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="resume-card-actions">
+                    <button
+                      type="button"
+                      className="resume-action-button resume-analyze-button"
+                      disabled={
+                        actionId === resume.id ||
+                        analyzingId === resume.id ||
+                        analyzingId !== null
+                      }
+                      onClick={() => handleAnalyze(resume.id)}
+                    >
+                      {analyzingId === resume.id ? (
+                        <>
+                          <LoaderCircle
+                            size={16}
+                            className="resume-spinner"
+                          />
+                          Reviewing...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles size={16} />
+                          {resume.analysis ? "Re-analyze" : "Analyze resume"}
+                        </>
+                      )}
+                    </button>
+
                     <button
                       type="button"
                       className="resume-action-button"

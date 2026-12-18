@@ -60,7 +60,7 @@ const STEPS = [
 ];
 
 export default function Landing() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
 
   return (
     <div className="landing">
@@ -75,7 +75,7 @@ export default function Landing() {
         </nav>
 
         <div className="landing-header-actions">
-          {user ? (
+          {loading ? null : user ? (
             <Link to="/dashboard" className="landing-button primary">
               Open dashboard
             </Link>
@@ -85,7 +85,7 @@ export default function Landing() {
                 Log in
               </Link>
               <Link to="/register" className="landing-button primary">
-                Get started
+                Sign up
               </Link>
             </>
           )}
@@ -110,14 +110,14 @@ export default function Landing() {
           </p>
 
           <div className="landing-cta">
-            {user ? (
+            {loading ? null : user ? (
               <Link to="/dashboard" className="landing-button primary large">
                 Go to your dashboard <ArrowRight size={18} />
               </Link>
             ) : (
               <>
                 <Link to="/register" className="landing-button primary large">
-                  Create a free account <ArrowRight size={18} />
+                  Sign up free <ArrowRight size={18} />
                 </Link>
                 <Link to="/login" className="landing-button secondary large">
                   Log in

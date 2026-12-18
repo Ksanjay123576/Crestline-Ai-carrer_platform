@@ -60,7 +60,7 @@ services:
       - key: VOICE_TRANSCRIPTION_PROVIDER
         value: "off"
       - key: JOB_SYNC_KEYWORDS
-        value: Technical Support Engineer,Application Support Engineer,Python Developer fresher,Junior Django Developer
+        value: Software Developer fresher,Java Developer,Full Stack Developer,Frontend Developer,Backend Developer,Data Analyst,QA Engineer,Business Analyst,Digital Marketing Executive,HR Recruiter,Customer Support Executive,Operations Executive,Python Developer,Django Developer,Technical Support Engineer
 
   - type: web
     name: crestline-web
