@@ -279,6 +279,14 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": True,
 }
 
+# Use local, TiDB-compatible migrations for SimpleJWT's token blacklist app.
+# Upstream 0001 adds the OneToOneField (UNIQUE) with a separate ALTER TABLE,
+# which TiDB rejects (error 8200). Local copies keep the same migration names
+# and final state, so existing databases stay in sync.
+MIGRATION_MODULES = {
+    "token_blacklist": "config.token_blacklist_migrations",
+}
+
 
 # --------------------------------------------------
 # GEMINI AI CONFIGURATION
