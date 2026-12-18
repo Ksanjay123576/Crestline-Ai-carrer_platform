@@ -449,3 +449,7 @@ JOOBLE_API_URL = os.getenv(
     "JOOBLE_API_URL",
     "https://in.jooble.org/api/",
 )
+JOBICY_API_URL = os.getenv(
+    "JOBICY_API_URL",
+    "https://jobicy.com/api/jobs",
+)

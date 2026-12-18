@@ -65,6 +65,12 @@ export default function Assessments() {
 
   const weakTopics = performance?.topics?.filter((topic) => topic.percentage < 70) || [];
 
+  const startTest = (testId, level) => {
+    const query = level ? `?difficulty=${level}` : "";
+
+    navigate(`/assessments/${testId}/take${query}`);
+  };
+
   return (
     <div className="pt-page">
       <header className="pt-header">
@@ -82,10 +88,9 @@ export default function Assessments() {
         <p className="pt-eyebrow">PRACTICE</p>
         <h1>Practice tests</h1>
         <p className="pt-intro">
-          Timed multiple-choice tests with explanations for every answer. Every
-          test mixes easy, medium and hard questions, and each attempt gives you
-          25 questions drawn fresh from the question bank, so every retake is
-          different.
+          Timed multiple-choice tests with explanations for every answer. Pick
+          Easy, Medium or Hard for 25 questions at that level, or take a mixed
+          test with a balanced set drawn fresh from the whole question bank.
         </p>
 
         {error && <div className="pt-message pt-message-error">{error}</div>}
@@ -204,15 +209,23 @@ export default function Assessments() {
                     <p>{test.description}</p>
 
                     {test.difficulty_levels?.length > 0 && (
-                      <div className="pt-levels">
+                      <div
+                        className="pt-levels"
+                        aria-label={`Start ${test.title} at a difficulty level`}
+                      >
                         {test.difficulty_levels.map((level) => (
-                          <span
+                          <button
                             key={level}
-                            className={`pt-tag level-${level}`}
+                            type="button"
+                            className={`pt-level-button level-${level}`}
+                            onClick={() => startTest(test.id, level)}
+                            aria-label={`Start ${DIFFICULTY_LABELS[level]} test with ${test.difficulty_counts?.[level] ?? 0} questions`}
                           >
-                            {DIFFICULTY_LABELS[level]}{" "}
-                            {test.difficulty_counts?.[level] ?? ""}
-                          </span>
+                            {DIFFICULTY_LABELS[level]}
+                            <small>
+                              {test.difficulty_counts?.[level] ?? 0} Qs
+                            </small>
+                          </button>
                         ))}
                       </div>
                     )}
@@ -235,9 +248,9 @@ export default function Assessments() {
                     <button
                       type="button"
                       className="pt-button"
-                      onClick={() => navigate(`/assessments/${test.id}/take`)}
+                      onClick={() => startTest(test.id)}
                     >
-                      {test.my_attempts > 0 ? "Take it again" : "Start test"}
+                      {test.my_attempts > 0 ? "Mixed retake" : "Start mixed test"}
                     </button>
                   </article>
                 ))}

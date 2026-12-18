@@ -5,6 +5,7 @@ from django.test import SimpleTestCase, override_settings
 
 from jobs.providers.adzuna import ProviderError, search_adzuna
 from jobs.providers.jooble import search_jooble
+from jobs.providers.jobicy import search_jobicy
 
 SECRET = "SUPERSECRETKEY123"
 
@@ -22,6 +23,7 @@ def http_error(status_code):
 @override_settings(
     ADZUNA_APP_ID="id", ADZUNA_APP_KEY=SECRET, ADZUNA_COUNTRY="in",
     JOOBLE_API_KEY=SECRET, JOOBLE_API_URL="https://in.jooble.org/api/",
+    JOBICY_API_URL="https://jobicy.example/api/jobs",
 )
 class ProviderErrorTests(SimpleTestCase):
 
@@ -108,6 +110,87 @@ class ProviderErrorTests(SimpleTestCase):
             search_adzuna("python", "India")
         with self.assertRaises(ProviderError):
             search_jooble("python", "India")
+
+
+@override_settings(JOBICY_API_URL="https://jobicy.example/api/jobs")
+class JobicyProviderTests(SimpleTestCase):
+
+    @staticmethod
+    def response(jobs):
+        response = MagicMock()
+        response.json.return_value = {"jobs": jobs}
+        return response
+
+    def test_returns_jobs_for_the_keyword(self):
+        jobs = [{"id": 1}, {"id": 2}]
+
+        with patch(
+            "jobs.providers.jobicy.requests.get",
+            return_value=self.response(jobs),
+        ) as get:
+            result = search_jobicy("python", "India", page=1, results_per_page=20)
+
+        self.assertEqual(result, jobs)
+        self.assertEqual(get.call_count, 1)
+        url = get.call_args.args[0]
+        self.assertEqual(url, "https://jobicy.example/api/jobs")
+        self.assertEqual(
+            get.call_args.kwargs["params"],
+            {"count": 20, "tag": "python"},
+        )
+
+    def test_later_pages_slice_the_fetched_results(self):
+        jobs = [{"id": index} for index in range(1, 6)]
+
+        with patch(
+            "jobs.providers.jobicy.requests.get",
+            return_value=self.response(jobs),
+        ) as get:
+            result = search_jobicy("python", "India", page=2, results_per_page=2)
+
+        self.assertEqual(result, [{"id": 3}, {"id": 4}])
+        self.assertEqual(get.call_args.kwargs["params"]["count"], 4)
+
+    def test_small_result_set_returns_empty_for_later_pages(self):
+        with patch(
+            "jobs.providers.jobicy.requests.get",
+            return_value=self.response([{"id": 1}]),
+        ):
+            self.assertEqual(
+                search_jobicy("python", "India", page=2, results_per_page=20),
+                [],
+            )
+
+    def test_invalid_json_is_reported(self):
+        response = MagicMock()
+        response.json.side_effect = ValueError("bad")
+
+        with patch("jobs.providers.jobicy.requests.get", return_value=response):
+            with self.assertRaises(ProviderError) as ctx:
+                search_jobicy("python", "India")
+
+        self.assertIn("invalid JSON", str(ctx.exception))
+
+    def test_non_list_jobs_are_rejected(self):
+        response = MagicMock()
+        response.json.return_value = {"jobs": "not-a-list"}
+
+        with patch("jobs.providers.jobicy.requests.get", return_value=response):
+            with self.assertRaises(ProviderError) as ctx:
+                search_jobicy("python", "India")
+
+        self.assertIn("unexpected", str(ctx.exception))
+
+    def test_http_error_does_not_leak_request_details(self):
+        response = MagicMock()
+        response.raise_for_status.side_effect = http_error(500)
+
+        with patch("jobs.providers.jobicy.requests.get", return_value=response):
+            with self.assertRaises(ProviderError) as ctx:
+                search_jobicy("python", "India")
+
+        self.assertNotIn(SECRET, str(ctx.exception))
+        self.assertIn("Jobicy", str(ctx.exception))
 
 
 @override_settings(

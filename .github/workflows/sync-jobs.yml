@@ -1,6 +1,6 @@
-# Fetches fresh jobs from Adzuna and Jooble once a day and stores them in the
-# production database. Add the secrets listed in DEPLOYMENT.md under
-# Settings > Secrets and variables > Actions.
+# Fetches fresh jobs from Adzuna, Jooble and Jobicy once a day and stores them
+# in the production database. Jobicy needs no key; add the secrets listed in
+# DEPLOYMENT.md under Settings > Secrets and variables > Actions.
 name: Sync jobs
 
 on:
@@ -26,6 +26,7 @@ jobs:
       ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
       ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
       JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
+      JOBICY_API_URL: "https://jobicy.com/api/jobs"
       # Fallback keeps an undefined repository variable from producing zero
       # searches. These defaults match backend/config/settings.py.
       JOB_SYNC_KEYWORDS: "${{ vars.JOB_SYNC_KEYWORDS || 'Software Developer fresher,Java Developer,Full Stack Developer,Frontend Developer,Backend Developer,Data Analyst,QA Engineer,Business Analyst,Digital Marketing Executive,HR Recruiter,Customer Support Executive,Operations Executive,Python Developer,Django Developer,Technical Support Engineer' }}"

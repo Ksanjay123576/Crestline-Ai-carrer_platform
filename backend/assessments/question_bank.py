@@ -923,6 +923,22 @@ ASSESSMENTS = [
 ]
 
 
+from .question_bank_extra_a import QUESTIONS as _EXTRA_QUESTIONS_A
+from .question_bank_extra_b import QUESTIONS as _EXTRA_QUESTIONS_B
+from .question_bank_extra_c import QUESTIONS as _EXTRA_QUESTIONS_C
+
+_EXTRA_QUESTIONS = {
+    **_EXTRA_QUESTIONS_A,
+    **_EXTRA_QUESTIONS_B,
+    **_EXTRA_QUESTIONS_C,
+}
+
+_ASSESSMENTS_BY_TITLE = {item["title"]: item for item in ASSESSMENTS}
+
+for _title, _questions in _EXTRA_QUESTIONS.items():
+    _ASSESSMENTS_BY_TITLE[_title]["questions"].extend(_questions)
+
+
 def prepared_assessments():
     """
     The bank with every question's options in their final order.

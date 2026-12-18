@@ -101,6 +101,11 @@ export default function AssessmentResult() {
       <main className="pt-content">
         <p className="pt-eyebrow">RESULT</p>
         <h1>{result.assessment_title}</h1>
+        {result.difficulty && (
+          <p className="pt-muted">
+            {DIFFICULTY_LABELS[result.difficulty] || result.difficulty} level
+          </p>
+        )}
 
         <section className="pt-card pt-summary">
           <div className="pt-score">
@@ -137,9 +142,15 @@ export default function AssessmentResult() {
             <button
               type="button"
               className="pt-button"
-              onClick={() => navigate(`/assessments/${result.assessment}/take`)}
+              onClick={() => {
+                const query = result.difficulty
+                  ? `?difficulty=${result.difficulty}`
+                  : "";
+
+                navigate(`/assessments/${result.assessment}/take${query}`);
+              }}
             >
-              Retake this test
+              {result.difficulty ? "Retake this level" : "Retake mixed test"}
             </button>
             <Link to="/assessments" className="pt-button secondary">
               All tests

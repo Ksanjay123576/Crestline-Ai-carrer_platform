@@ -43,6 +43,13 @@
 .pt-tag.level-medium { background: #fff6e0; color: #a16207; }
 .pt-tag.level-hard { background: #feeceb; color: #b42318; }
 .pt-levels { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.pt-level-button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border: 1px solid transparent; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.pt-level-button small { font-size: 11px; font-weight: 600; opacity: 0.8; }
+.pt-level-button:hover { filter: brightness(0.96); }
+.pt-level-button:focus-visible { outline: 2px solid #635bdb; outline-offset: 2px; }
+.pt-level-button.level-easy { background: #e7f7ee; color: #15803d; }
+.pt-level-button.level-medium { background: #fff6e0; color: #a16207; }
+.pt-level-button.level-hard { background: #feeceb; color: #b42318; }
 .pt-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; font-size: 12px; color: #697386; }
 .pt-meta span { display: inline-flex; align-items: center; gap: 5px; }
 

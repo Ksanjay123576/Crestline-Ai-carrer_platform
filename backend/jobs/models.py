@@ -7,6 +7,7 @@ class Job(models.Model):
     SOURCE_CHOICES = [
         ("adzuna", "Adzuna"),
         ("jooble", "Jooble"),
+        ("jobicy", "Jobicy"),
     ]
 
     EXPERIENCE_LEVEL_CHOICES = [

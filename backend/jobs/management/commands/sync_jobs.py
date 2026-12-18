@@ -11,6 +11,7 @@ from jobs.job_sync import (
     stale_jobs_queryset,
 )
 from jobs.providers.adzuna import search_adzuna, ProviderError
+from jobs.providers.jobicy import search_jobicy
 from jobs.providers.jooble import search_jooble
 
 def get_client(provider):
@@ -18,17 +19,18 @@ def get_client(provider):
     clients = {
         "adzuna": search_adzuna,
         "jooble": search_jooble,
+        "jobicy": search_jobicy,
     }
     return clients[provider]
 
 
 class Command(BaseCommand):
-    help = "Fetch and synchronize jobs from Adzuna and Jooble."
+    help = "Fetch and synchronize jobs from Adzuna, Jooble and Jobicy."
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--provider",
-            choices=["adzuna", "jooble", "all"],
+            choices=["adzuna", "jooble", "jobicy", "all"],
             default="all",
         )
         parser.add_argument("--keyword", action="append", dest="keywords")
@@ -59,7 +61,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         providers = (
-            ["adzuna", "jooble"]
+            ["adzuna", "jooble", "jobicy"]
             if options["provider"] == "all"
             else [options["provider"]]
         )

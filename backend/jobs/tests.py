@@ -61,6 +61,28 @@ class JobAPITests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
 
+    def test_filter_by_jobicy_source(self):
+        Job.objects.create(
+            source="jobicy",
+            external_id="test-003",
+            title="Django Developer",
+            company_name="Jobicy Co",
+            location="Remote",
+            description="Python Django remote role",
+            apply_url="https://jobicy.com/jobs/test-003",
+        )
+
+        response = self.client.get(
+            reverse("job-list"),
+            {"source": "jobicy"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["title"], "Django Developer"
+        )
+
     def test_filter_by_location(self):
         response = self.client.get(
             reverse("job-list"),

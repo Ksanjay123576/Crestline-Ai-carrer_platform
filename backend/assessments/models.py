@@ -126,6 +126,15 @@ class AssessmentAttempt(models.Model):
     # Older attempts have an empty list and fall back to every question.
     question_ids = models.JSONField(default=list, blank=True)
 
+    # The level chosen when starting this attempt (easy, medium or hard).
+    # Blank means the mixed test, where all levels are sampled together.
+    difficulty = models.CharField(
+        max_length=10,
+        choices=Assessment.Difficulty.choices,
+        blank=True,
+        default="",
+    )
+
     class Meta:
         ordering = ["-started_at"]
 

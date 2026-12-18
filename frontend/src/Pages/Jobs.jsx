@@ -22,6 +22,7 @@ import "./Jobs.css";
 const SOURCE_LABELS = {
   adzuna: "Adzuna",
   jooble: "Jooble",
+  jobicy: "Jobicy",
 };
 
 // The jobs API accepts up to 50 ids per match request and page size 50.

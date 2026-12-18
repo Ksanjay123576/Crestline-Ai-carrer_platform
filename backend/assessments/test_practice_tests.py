@@ -80,7 +80,7 @@ class QuestionBankTests(SimpleTestCase):
 
             self.assertEqual(
                 levels,
-                collections.Counter({"easy": 10, "medium": 10, "hard": 10}),
+                collections.Counter({"easy": 25, "medium": 25, "hard": 25}),
                 item["title"],
             )
 
@@ -474,6 +474,129 @@ class DifficultyMixTests(PracticeTestCase):
         self.assertEqual(
             {item["difficulty"] for item in review},
             {"easy", "medium", "hard"},
+        )
+
+
+class LevelSelectionTests(PracticeTestCase):
+
+    def setUp(self):
+        super().setUp()
+
+        self.leveled = Assessment.objects.create(
+            title="Leveled Quiz",
+            skill="Python",
+            category="Python",
+            difficulty="medium",
+            duration_minutes=20,
+        )
+
+        order = 1
+        for level in ("easy", "medium", "hard"):
+            for _ in range(PRACTICE_QUESTION_COUNT):
+                self.question(
+                    self.leveled,
+                    order,
+                    "Level topic",
+                    f"{level} question {order}?",
+                    ["a", "b"],
+                    "a",
+                    difficulty=level,
+                )
+                order += 1
+
+    def start_level(self, level):
+        return self.client.post(
+            f"{BASE}{self.leveled.pk}/start/", {"difficulty": level}
+        )
+
+    def test_start_selects_25_questions_of_the_requested_level(self):
+        for level in ("easy", "medium", "hard"):
+            with self.subTest(level=level):
+                response = self.start_level(level)
+
+                self.assertEqual(response.status_code, 201)
+                self.assertEqual(len(response.data["questions"]), 25)
+                self.assertEqual(response.data["difficulty"], level)
+                self.assertEqual(
+                    {question["difficulty"] for question in response.data["questions"]},
+                    {level},
+                )
+                self.assertEqual(
+                    len({question["id"] for question in response.data["questions"]}),
+                    25,
+                )
+                self.assertEqual(
+                    AssessmentAttempt.objects.get(pk=response.data["attempt_id"]).difficulty,
+                    level,
+                )
+
+    def test_invalid_difficulty_is_rejected(self):
+        response = self.start_level("impossible")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("difficulty", response.data)
+        self.assertEqual(AssessmentAttempt.objects.filter(assessment=self.leveled).count(), 0)
+
+    def test_resuming_the_same_level_returns_the_existing_attempt(self):
+        first = self.start_level("easy").data
+        second = self.start_level("easy")
+
+        self.assertEqual(second.status_code, 200)
+        self.assertTrue(second.data["resumed"])
+        self.assertEqual(second.data["attempt_id"], first["attempt_id"])
+        self.assertEqual(
+            [question["id"] for question in second.data["questions"]],
+            [question["id"] for question in first["questions"]],
+        )
+
+    def test_starting_a_different_level_expires_the_old_in_progress_attempt(self):
+        first = self.start_level("easy").data
+        second = self.start_level("hard")
+
+        self.assertEqual(second.status_code, 201)
+        self.assertNotEqual(second.data["attempt_id"], first["attempt_id"])
+        self.assertEqual(
+            AssessmentAttempt.objects.get(pk=first["attempt_id"]).status, "expired"
+        )
+        self.assertEqual(
+            {question["difficulty"] for question in second.data["questions"]},
+            {"hard"},
+        )
+
+    def test_starting_a_mixed_test_expires_an_in_progress_level_attempt(self):
+        first = self.start_level("easy").data
+
+        second = self.start(self.leveled)
+
+        self.assertEqual(second.status_code, 201)
+        self.assertNotEqual(second.data["attempt_id"], first["attempt_id"])
+        self.assertEqual(second.data["difficulty"], "")
+        self.assertEqual(
+            AssessmentAttempt.objects.get(pk=first["attempt_id"]).status, "expired"
+        )
+
+    def test_level_with_no_questions_is_rejected(self):
+        assessment = Assessment.objects.create(
+            title="Empty Level Quiz", skill="Python", category="Python",
+            difficulty="easy", duration_minutes=10,
+        )
+        self.question(assessment, 1, "Lists", "Only medium?", ["a", "b"], "a", difficulty="medium")
+
+        response = self.client.post(
+            f"{BASE}{assessment.pk}/start/", {"difficulty": "easy"}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(AssessmentAttempt.objects.filter(assessment=assessment).count(), 0)
+
+    def test_result_reports_the_attempt_level(self):
+        attempt_id = self.start_level("medium").data["attempt_id"]
+
+        result = self.submit(attempt_id, []).data
+
+        self.assertEqual(result["difficulty"], "medium")
+        self.assertEqual(
+            {item["difficulty"] for item in result["review"]}, {"medium"}
         )
 
 

@@ -77,7 +77,7 @@ class JobListView(generics.ListAPIView):
 
             if source not in valid_sources:
                 raise ValidationError({
-                    "source": "Choose adzuna or jooble."
+                    "source": "Choose adzuna, jooble or jobicy."
                 })
 
             queryset = queryset.filter(source=source)

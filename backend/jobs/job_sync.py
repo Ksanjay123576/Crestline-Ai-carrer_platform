@@ -415,9 +415,51 @@ def normalize_jooble(item):
     }
 
 
+def normalize_jobicy(item):
+    job_types = item.get("jobType")
+
+    if isinstance(job_types, list):
+        employment_type = clean_text(", ".join(str(value) for value in job_types))
+    else:
+        employment_type = clean_text(job_types)
+
+    salary_min = parse_salary(item.get("annualSalaryMin"))
+    salary_max = parse_salary(item.get("annualSalaryMax"))
+
+    if (
+        salary_min is not None
+        and salary_max is not None
+        and salary_min > salary_max
+    ):
+        salary_min = None
+        salary_max = None
+
+    currency = clean_text(item.get("salaryCurrency")).upper() or "USD"
+
+    return {
+        "source": "jobicy",
+        "external_id": str(item.get("id", "")),
+        "title": clean_text(item.get("jobTitle")),
+        "company_name": clean_text(item.get("companyName")),
+        "location": clean_text(item.get("jobGeo")),
+        "description": clean_text(
+            item.get("jobDescription") or item.get("jobExcerpt")
+        ),
+        "apply_url": item.get("url") or "",
+        "salary_min": salary_min,
+        "salary_max": salary_max,
+        "salary_is_estimated": False,
+        "currency": currency,
+        "employment_type": employment_type,
+        "source_site": "",
+        "posted_at": parse_posted_date(item.get("pubDate")),
+    }
+
+
 NORMALIZERS = {
     "adzuna": normalize_adzuna,
     "jooble": normalize_jooble,
+    "jobicy": normalize_jobicy,
 }
 
 

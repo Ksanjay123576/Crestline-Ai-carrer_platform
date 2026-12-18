@@ -10,6 +10,7 @@ from jobs.job_sync import (
     expire_stale_jobs,
     expiry_plan,
     normalize_adzuna,
+    normalize_jobicy,
     normalize_jooble,
     preview_provider_jobs,
     save_provider_jobs,
@@ -41,6 +42,25 @@ def jooble_item(**overrides):
         "link": "https://in.jooble.org/jdp/555",
         "source": "example-board.com",
         "updated": (timezone.now() - timedelta(days=3)).isoformat(),
+    }
+    item.update(overrides)
+    return item
+
+
+def jobicy_item(**overrides):
+    item = {
+        "id": 777,
+        "url": "https://jobicy.com/jobs/777-python-developer",
+        "jobTitle": "Python Developer",
+        "companyName": "Gamma",
+        "jobGeo": "Remote",
+        "jobType": ["Full-Time"],
+        "jobExcerpt": "Short excerpt.",
+        "jobDescription": "<p>Build <b>Python</b> APIs.</p>",
+        "annualSalaryMin": 90000,
+        "annualSalaryMax": 120000,
+        "salaryCurrency": "USD",
+        "pubDate": (timezone.now() - timedelta(days=1)).isoformat(),
     }
     item.update(overrides)
     return item
@@ -90,6 +110,48 @@ class NormalizerTests(SimpleTestCase):
         data = normalize_jooble(jooble_item(snippet="&nbsp;...<b>Django</b> role"))
         self.assertEqual(data["description"], "Django role")
         self.assertEqual(data["source_site"], "example-board.com")
+
+    def test_jobicy_cleans_description_joins_types_and_parses_salary(self):
+        data = normalize_jobicy(jobicy_item(
+            jobDescription="<p>Build <b>Python</b> APIs.</p>",
+            jobType=["Full-Time", "Contract"],
+            annualSalaryMin="90,000",
+            annualSalaryMax="120000",
+            salaryCurrency="usd",
+        ))
+
+        self.assertEqual(data["source"], "jobicy")
+        self.assertEqual(data["external_id"], "777")
+        self.assertEqual(data["title"], "Python Developer")
+        self.assertEqual(data["company_name"], "Gamma")
+        self.assertEqual(data["location"], "Remote")
+        self.assertEqual(data["description"], "Build Python APIs.")
+        self.assertEqual(data["apply_url"], "https://jobicy.com/jobs/777-python-developer")
+        self.assertEqual(data["employment_type"], "Full-Time, Contract")
+        self.assertEqual(data["salary_min"], Decimal("90000"))
+        self.assertEqual(data["salary_max"], Decimal("120000"))
+        self.assertEqual(data["currency"], "USD")
+        self.assertFalse(data["salary_is_estimated"])
+        self.assertIsNotNone(data["posted_at"])
+
+    def test_jobicy_falls_back_to_excerpt_without_description(self):
+        data = normalize_jobicy(jobicy_item(
+            jobDescription="",
+            jobExcerpt="Short &amp; useful role.",
+        ))
+
+        self.assertEqual(data["description"], "Short & useful role.")
+
+    def test_jobicy_ignores_invalid_salary_range_and_defaults_currency(self):
+        data = normalize_jobicy(jobicy_item(
+            annualSalaryMin=150000,
+            annualSalaryMax=100000,
+            salaryCurrency="",
+        ))
+
+        self.assertIsNone(data["salary_min"])
+        self.assertIsNone(data["salary_max"])
+        self.assertEqual(data["currency"], "USD")
 
 
 class ExperienceClassificationTests(SimpleTestCase):
@@ -159,6 +221,17 @@ class SaveProviderJobsTests(TestCase):
     def test_provider_link_is_stored_unchanged(self):
         save_provider_jobs("jooble", [jooble_item()])
         self.assertEqual(Job.objects.get().apply_url, "https://in.jooble.org/jdp/555")
+
+    def test_jobicy_jobs_are_saved_with_their_source(self):
+        result = save_provider_jobs("jobicy", [jobicy_item()])
+
+        job = Job.objects.get()
+        self.assertEqual(result["created"], 1)
+        self.assertEqual(job.source, "jobicy")
+        self.assertEqual(job.external_id, "777")
+        self.assertEqual(job.company_name, "Gamma")
+        self.assertEqual(job.employment_type, "Full-Time")
+        self.assertEqual(job.description, "Build Python APIs.")
 
     def test_unknown_provider_is_rejected(self):
         with self.assertRaises(ValueError):

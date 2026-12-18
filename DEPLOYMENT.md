@@ -21,7 +21,7 @@ card unless you accept being charged.**
   sync free).
 - A Render account (render.com).
 - A TiDB Cloud account (tidbcloud.com).
-- Your Adzuna App ID/Key and Jooble key, and a Gemini key if you use one.
+- Your Adzuna App ID/Key and Jooble key (Jobicy needs no key), and a Gemini key if you use one.
 
 Make sure your repository's `.gitignore` contains at least:
 
@@ -75,7 +75,7 @@ Close the PowerShell window afterwards so the password does not linger.
 | Variable | Value |
 |---|---|
 | `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | from TiDB (step 1) |
-| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_API_KEY` | your keys |
+| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_API_KEY` | your keys (Jobicy needs no key) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | only if you use Gemini (else leave blank) |
 | `INTERVIEW_EVALUATION_PROVIDER`, `RESUME_ANALYSIS_PROVIDER` | `mock` (default, no key) or `gemini` |
 | `RESUME_OCR_PROVIDER` | `off` (default) or `gemini` for scanned PDFs |
@@ -97,6 +97,7 @@ In your repository: *Settings -> Secrets and variables -> Actions*.
 
 Secrets: `DJANGO_SECRET_KEY` (any long random text), `DB_NAME`, `DB_USER`,
 `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_API_KEY`.
+Jobicy needs no secret; the sync fetches it automatically.
 
 Variable (optional): `JOB_SYNC_KEYWORDS` and `JOB_SYNC_LOCATIONS`, comma separated. If either is unset, the defaults in `backend/config/settings.py` are used.
 

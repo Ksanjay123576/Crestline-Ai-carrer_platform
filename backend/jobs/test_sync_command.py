@@ -14,6 +14,7 @@ from jobs.providers.adzuna import ProviderError
 
 ADZUNA = "jobs.management.commands.sync_jobs.search_adzuna"
 JOOBLE = "jobs.management.commands.sync_jobs.search_jooble"
+JOBICY = "jobs.management.commands.sync_jobs.search_jobicy"
 
 
 def run_sync(**kwargs):
@@ -47,6 +48,22 @@ def jooble_result(job_id="8001", **overrides):
         "link": f"https://in.jooble.org/jdp/{job_id}",
         "source": "example-board.com",
         "updated": timezone.now().isoformat(),
+    }
+    item.update(overrides)
+    return item
+
+
+def jobicy_result(job_id="7001", **overrides):
+    item = {
+        "id": job_id,
+        "url": f"https://jobicy.com/jobs/{job_id}-python-developer",
+        "jobTitle": "Python Developer",
+        "companyName": "Gamma",
+        "jobGeo": "Remote",
+        "jobType": ["Full-Time"],
+        "jobExcerpt": "Python role.",
+        "jobDescription": "Python role.",
+        "pubDate": timezone.now().isoformat(),
     }
     item.update(overrides)
     return item
@@ -188,6 +205,21 @@ class SyncCommandTests(TestCase):
         self.assertEqual(run.status, "failed")
         self.assertIn("down", run.error_message)
 
+    def test_jobicy_provider_can_be_synced(self):
+        with patch(JOBICY, return_value=[jobicy_result("j-1")]) as client:
+            out, err = run_sync(provider="jobicy", keywords=["Python"])
+
+        self.assertIn("SUCCESS: jobicy", out)
+        self.assertTrue(
+            Job.objects.filter(source="jobicy", external_id="j-1").exists()
+        )
+        client.assert_called_once_with(
+            keyword="Python",
+            location="India",
+            page=1,
+            results_per_page=10,
+        )
+
 
 class SyncSafetyTests(TestCase):
 
@@ -215,23 +247,28 @@ class SyncSafetyTests(TestCase):
     def test_all_providers_failing_expire_nothing(self):
         adzuna = self.make_stale("adzuna", "a-old")
         jooble = self.make_stale("jooble", "j-old")
+        jobicy = self.make_stale("jobicy", "i-old")
 
         with (
             patch(ADZUNA, side_effect=ProviderError("Adzuna is down.")),
             patch(JOOBLE, side_effect=ProviderError("Jooble is down.")),
+            patch(JOBICY, side_effect=ProviderError("Jobicy is down.")),
         ):
             out, err = run_sync(keywords=["X"])
 
         adzuna.refresh_from_db()
         jooble.refresh_from_db()
+        jobicy.refresh_from_db()
         self.assertTrue(adzuna.is_active)
         self.assertTrue(jooble.is_active)
+        self.assertTrue(jobicy.is_active)
         self.assertEqual(
             JobSyncRun.objects.filter(status="failed").count(),
-            2,
+            3,
         )
         self.assertIn("Expiry skipped for adzuna", out)
         self.assertIn("Expiry skipped for jooble", out)
+        self.assertIn("Expiry skipped for jobicy", out)
 
     def test_one_provider_failing_expires_only_the_healthy_provider(self):
         adzuna = self.make_stale("adzuna", "a-old")
@@ -241,6 +278,7 @@ class SyncSafetyTests(TestCase):
         with (
             patch(ADZUNA, side_effect=ProviderError("Adzuna is down.")),
             patch(JOOBLE, return_value=[jooble_result("j-new")]),
+            patch(JOBICY, return_value=[jobicy_result("i-new")]),
         ):
             out, err = run_sync(keywords=["X"])
 
@@ -364,6 +402,7 @@ class SyncSafetyTests(TestCase):
                 ],
             ),
             patch(JOOBLE, return_value=[jooble_result("jooble-new")]),
+            patch(JOBICY, return_value=[jobicy_result("jobicy-new")]),
         ):
             out, err = run_sync(keywords=["X"], dry_run=True)
 
@@ -375,12 +414,15 @@ class SyncSafetyTests(TestCase):
         )
         self.assertEqual(jobs_before, jobs_after)
         self.assertFalse(
-            Job.objects.filter(external_id__in=["adzuna-new", "jooble-new"]).exists()
+            Job.objects.filter(
+                external_id__in=["adzuna-new", "jooble-new", "jobicy-new"]
+            ).exists()
         )
         self.assertEqual(JobSyncRun.objects.count(), 0)
         self.assertIn("DRY RUN", out)
         self.assertIn("adzuna", out)
         self.assertIn("jooble", out)
+        self.assertIn("jobicy", out)
         self.assertIn("keyword='X'", out)
         self.assertIn("would_create=1", out)
         self.assertIn("would_update=1", out)
@@ -396,6 +438,7 @@ class SyncSafetyTests(TestCase):
                 return_value=[adzuna_result("adzuna-fresh-0")],
             ),
             patch(JOOBLE, return_value=[jooble_result("jooble-new")]),
+            patch(JOBICY, return_value=[jobicy_result("jobicy-new")]),
         ):
             out, err = run_sync(keywords=["X"], dry_run=True)
 

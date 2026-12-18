@@ -179,6 +179,23 @@ class StartAssessmentView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_difficulty = data.get("difficulty")
+        requested_difficulty = None
+
+        if raw_difficulty not in (None, ""):
+            if not isinstance(raw_difficulty, str):
+                raise ValidationError(
+                    {"difficulty": "Choose easy, medium or hard."}
+                )
+
+            requested_difficulty = raw_difficulty.strip().lower()
+
+            if requested_difficulty not in Assessment.Difficulty.values:
+                raise ValidationError(
+                    {"difficulty": "Choose easy, medium or hard."}
+                )
+
         questions = list(assessment.questions.all())
 
         if not questions:
@@ -186,8 +203,29 @@ class StartAssessmentView(APIView):
                 {"detail": "This assessment has no questions yet."}
             )
 
+        eligible_questions = questions
+
+        if requested_difficulty:
+            eligible_questions = [
+                question
+                for question in questions
+                if (
+                    question.difficulty or Question.Difficulty.MEDIUM
+                ) == requested_difficulty
+            ]
+
+            if not eligible_questions:
+                raise ValidationError(
+                    {
+                        "difficulty": (
+                            f"No {requested_difficulty} questions are "
+                            "available for this assessment."
+                        )
+                    }
+                )
+
         now = timezone.now()
-        current = None
+        active = []
 
         unfinished = AssessmentAttempt.objects.filter(
             user=request.user,
@@ -200,8 +238,22 @@ class StartAssessmentView(APIView):
                 attempt.status = AssessmentAttempt.Status.EXPIRED
                 attempt.completed_at = now
                 attempt.save(update_fields=["status", "completed_at"])
-            elif current is None:
-                current = attempt
+            else:
+                active.append(attempt)
+
+        current = active[0] if active else None
+
+        # Choosing a different level (including switching between a level
+        # test and a mixed test) replaces any still-running attempt for this
+        # test, so the old clock cannot keep running alongside the new one.
+        attempt_level = requested_difficulty or ""
+
+        if current is not None and current.difficulty != attempt_level:
+            for attempt in active:
+                attempt.status = AssessmentAttempt.Status.EXPIRED
+                attempt.completed_at = now
+                attempt.save(update_fields=["status", "completed_at"])
+            current = None
 
         resumed = current is not None
 
@@ -215,13 +267,14 @@ class StartAssessmentView(APIView):
             )
 
             selected = select_practice_questions(
-                questions,
+                eligible_questions,
                 previous_ids=previous.question_ids if previous else None,
             )
 
             current = AssessmentAttempt.objects.create(
                 user=request.user,
                 assessment=assessment,
+                difficulty=requested_difficulty or "",
                 total_points=sum(question.points for question in selected),
                 question_ids=[question.id for question in selected],
             )
@@ -242,7 +295,7 @@ class StartAssessmentView(APIView):
                 "resumed": resumed,
                 "attempt_id": current.id,
                 "assessment_title": assessment.title,
-                "difficulty": assessment.difficulty,
+                "difficulty": current.difficulty,
                 "duration_minutes": assessment.duration_minutes,
                 "started_at": current.started_at,
                 "ends_at": current.deadline,

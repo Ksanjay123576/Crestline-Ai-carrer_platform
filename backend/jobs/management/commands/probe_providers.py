@@ -8,9 +8,11 @@ from django.utils import timezone
 from jobs.job_sync import (
     classify_experience_level,
     normalize_adzuna,
+    normalize_jobicy,
     normalize_jooble,
 )
 from jobs.providers.adzuna import ProviderError, search_adzuna
+from jobs.providers.jobicy import search_jobicy
 from jobs.providers.jooble import search_jooble
 
 
@@ -22,14 +24,16 @@ def short(value, limit=90):
 
 class Command(BaseCommand):
     help = (
-        "Call Adzuna/Jooble once and print what they really return. "
-        "Read-only: nothing is saved to the database and no credentials "
-        "are printed."
+        "Call Adzuna/Jooble/Jobicy once and print what they really return. "
+        "Read-only: nothing is saved to the database and credentials are "
+        "not printed."
     )
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--provider", choices=["adzuna", "jooble", "all"], default="all"
+            "--provider",
+            choices=["adzuna", "jooble", "jobicy", "all"],
+            default="all",
         )
         parser.add_argument("--keyword", default="Python Developer")
         parser.add_argument("--location", default="India")
@@ -37,7 +41,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         providers = (
-            ["adzuna", "jooble"]
+            ["adzuna", "jooble", "jobicy"]
             if options["provider"] == "all"
             else [options["provider"]]
         )
@@ -45,6 +49,7 @@ class Command(BaseCommand):
         configured = {
             "adzuna": bool(settings.ADZUNA_APP_ID and settings.ADZUNA_APP_KEY),
             "jooble": bool(settings.JOOBLE_API_KEY),
+            "jobicy": bool(settings.JOBICY_API_URL),
         }
 
         for provider in providers:
@@ -52,14 +57,24 @@ class Command(BaseCommand):
             self.stdout.write(f"Credentials configured: {configured[provider]}")
 
             if not configured[provider]:
-                self.stdout.write(self.style.WARNING("Skipped: add the keys to backend/.env"))
+                self.stdout.write(self.style.WARNING("Skipped: add the configuration to backend/.env"))
                 continue
 
             self.probe(provider, options)
 
     def probe(self, provider, options):
-        client = search_adzuna if provider == "adzuna" else search_jooble
-        normalizer = normalize_adzuna if provider == "adzuna" else normalize_jooble
+        clients = {
+            "adzuna": search_adzuna,
+            "jooble": search_jooble,
+            "jobicy": search_jobicy,
+        }
+        normalizers = {
+            "adzuna": normalize_adzuna,
+            "jooble": normalize_jooble,
+            "jobicy": normalize_jobicy,
+        }
+        client = clients[provider]
+        normalizer = normalizers[provider]
 
         try:
             items = client(

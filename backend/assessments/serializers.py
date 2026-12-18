@@ -207,6 +207,7 @@ class AssessmentAttemptSerializer(serializers.ModelSerializer):
             "id",
             "assessment",
             "assessment_title",
+            "difficulty",
             "status",
             "started_at",
             "completed_at",

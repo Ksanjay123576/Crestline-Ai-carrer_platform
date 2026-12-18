@@ -17,7 +17,7 @@ const FEATURES = [
   {
     icon: BriefcaseBusiness,
     title: "Real, current jobs",
-    text: "Openings from Adzuna and Jooble, refreshed every day. Every job shows where it came from and when it was posted, and applying happens on the provider's page.",
+    text: "Openings from Adzuna, Jooble and Jobicy, refreshed every day. Every job shows where it came from and when it was posted, and applying happens on the provider's page.",
   },
   {
     icon: Gauge,
@@ -32,7 +32,7 @@ const FEATURES = [
   {
     icon: ListChecks,
     title: "Practice tests",
-    text: "Timed multiple-choice tests in Python, SQL, Django, JavaScript, algorithms, aptitude and IT support. Every attempt gives you 25 questions drawn fresh, every answer is explained, and you get a score for each topic.",
+    text: "Timed multiple-choice tests in Python, SQL, Django, JavaScript, algorithms, aptitude and IT support. Choose Easy, Medium or Hard for 25 questions at that level, or take a mixed set. Every answer is explained, and you get a score for each topic.",
   },
   {
     icon: Bookmark,
@@ -169,8 +169,8 @@ export default function Landing() {
                 score is an estimate based on the text available.
               </li>
               <li>
-                Apply buttons open the job on Adzuna or Jooble, where you
-                finish the application.
+                Apply buttons open the job on Adzuna, Jooble or Jobicy, where
+                you finish the application.
               </li>
               <li>
                 Scanned PDFs can be read when OCR is enabled on the server.
@@ -192,7 +192,7 @@ export default function Landing() {
           for freshers.
         </span>
         <span>
-          Job listings are provided by Adzuna and Jooble.
+          Job listings are provided by Adzuna, Jooble and Jobicy.
         </span>
       </footer>
     </div>
