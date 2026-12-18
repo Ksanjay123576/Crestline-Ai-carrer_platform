@@ -139,19 +139,23 @@ export default function AssessmentResult() {
           </div>
 
           <div className="pt-actions">
-            <button
-              type="button"
-              className="pt-button"
-              onClick={() => {
-                const query = result.difficulty
-                  ? `?difficulty=${result.difficulty}`
-                  : "";
-
-                navigate(`/assessments/${result.assessment}/take${query}`);
-              }}
-            >
-              {result.difficulty ? "Retake this level" : "Retake mixed test"}
-            </button>
+            {result.difficulty ? (
+              <button
+                type="button"
+                className="pt-button"
+                onClick={() =>
+                  navigate(
+                    `/assessments/${result.assessment}/take?difficulty=${result.difficulty}`
+                  )
+                }
+              >
+                Retake {DIFFICULTY_LABELS[result.difficulty] || result.difficulty}
+              </button>
+            ) : (
+              <Link to="/assessments" className="pt-button">
+                Choose a level
+              </Link>
+            )}
             <Link to="/assessments" className="pt-button secondary">
               All tests
             </Link>

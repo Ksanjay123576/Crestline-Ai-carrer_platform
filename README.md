@@ -11,12 +11,12 @@ resume, shows the skills you are missing, and tracks every application in one pl
 
 | Area | Details |
 |---|---|
-| **Live jobs** | Daily sync from **Adzuna**, **Jooble** and **Jobicy** across software, data, QA, business, marketing, HR, support and operations roles; duplicates are merged, old postings are skipped, and jobs that disappear are hidden. Every job is shown as a card with its source and date, and "Apply" opens the provider's page. |
+| **Live jobs** | Daily sync from **Adzuna**, **Jooble** and **Jobicy** across software, data, QA, business, marketing, HR, support and operations roles; Jobicy listings are filtered to roles open to India. Duplicates are merged, old postings are skipped, and jobs that disappear are hidden. Every job is shown as a card with its source and date, and "Apply" opens the provider's page. |
 | **Resumes** | Upload PDF or DOCX, replace, delete, choose a primary one. Real file checks (not just the extension), a size limit, private storage, owner-only download. Every resume gets an ATS score out of 100 with a summary, strengths, suggestions to improve, suggested roles and missing keywords; replacing the file generates a fresh review, and the newest upload is always listed first. Scanned PDFs are read with Gemini OCR when `RESUME_OCR_PROVIDER=gemini` and `GEMINI_API_KEY` are set; otherwise they are refused with a clear message. |
 | **Match score** | An explainable estimate for every job: 80% skills + 20% experience fit. Title skills count more, "preferred" skills count less, and related skills earn partial credit (for example MySQL covers SQL). |
 | **Skill gaps** | The dashboard lists the skills most often missing in your best-matching jobs, with topics and a project idea. |
 | **Application tracker** | Saved, Applied, Assessment, Interview, Selected, Rejected, Withdrawn. Notes, interview dates, follow-up reminders, status history, search, filters, and statistics. One application per job. |
-| **Practice tests** | 9 timed multiple-choice tests (675-question bank, 25 easy/25 medium/25 hard questions per test) in Python, SQL, Django, JavaScript and React, algorithms, aptitude and IT support. Choose Easy, Medium or Hard to start a 25-question test at that level, or take a mixed test drawn fresh from the bank. Every answer is explained; results show a score per topic and a review of each question. A test survives a page refresh, and it submits itself when time runs out. |
+| **Practice tests** | 9 timed multiple-choice tests (1,350-question bank, 50 easy/50 medium/50 hard questions per test) in Python, SQL, Django, JavaScript and React, algorithms, aptitude and IT support. Choose Easy, Medium or Hard to start a 25-question test at exactly that level; retaking a level draws a fresh set of 25 questions that does not repeat the previous attempt. Every answer is explained; results show a score per topic and a review of each question. A test survives a page refresh, and it submits itself when time runs out. |
 | **Mock interviews** | Role-based interviews with 50 technical, HR and behavioral questions, drawn fresh from a 100-question bank for every session. Answers can be typed or dictated by voice in supported browsers; where the browser cannot dictate, recorded audio can be transcribed by Gemini (`VOICE_TRANSCRIPTION_PROVIDER=gemini`). Answers save as you go and you can resume later; the report gives a score out of 10, feedback, strengths, improvements and a suggested answer per question. The question bank loads from a management command; the mock evaluator is used by default and Gemini can be enabled in `.env`. |
 | **Dashboard & profile** | Everything comes from your own data: profile completion, recommendations (target roles first), upcoming interviews, next actions. |
 | **Security** | JWT with refresh rotation and logout blacklist, password strength rules, rate limiting on login/sign-up/password change, owner-only data access, no secrets in the code, private resume files. |
@@ -93,7 +93,7 @@ python manage.py sync_jobs
 
 ```powershell
 cd backend
-python manage.py test        # 474 tests
+python manage.py test        # 479 tests
 cd ..\frontend
 npm run lint ; npm run build
 ```

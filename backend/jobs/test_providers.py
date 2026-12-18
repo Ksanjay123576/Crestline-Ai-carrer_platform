@@ -5,7 +5,7 @@ from django.test import SimpleTestCase, override_settings
 
 from jobs.providers.adzuna import ProviderError, search_adzuna
 from jobs.providers.jooble import search_jooble
-from jobs.providers.jobicy import search_jobicy
+from jobs.providers.jobicy import is_india_eligible_job, search_jobicy
 
 SECRET = "SUPERSECRETKEY123"
 
@@ -122,7 +122,10 @@ class JobicyProviderTests(SimpleTestCase):
         return response
 
     def test_returns_jobs_for_the_keyword(self):
-        jobs = [{"id": 1}, {"id": 2}]
+        jobs = [
+            {"id": 1, "jobGeo": "APAC"},
+            {"id": 2, "jobGeo": "Anywhere"},
+        ]
 
         with patch(
             "jobs.providers.jobicy.requests.get",
@@ -136,11 +139,52 @@ class JobicyProviderTests(SimpleTestCase):
         self.assertEqual(url, "https://jobicy.example/api/jobs")
         self.assertEqual(
             get.call_args.kwargs["params"],
-            {"count": 20, "tag": "python"},
+            {"count": 100, "tag": "python", "geo": "apac,anywhere"},
         )
 
+    def test_only_jobs_open_to_india_are_kept(self):
+        jobs = [
+            {"id": 1, "jobGeo": "USA"},
+            {"id": 2, "jobGeo": "UK"},
+            {"id": 3, "jobGeo": "APAC"},
+            {"id": 4, "jobGeo": "Anywhere"},
+            {"id": 5, "jobGeo": "Canada, USA"},
+            {"id": 6, "jobGeo": "Philippines"},
+            {"id": 7, "jobGeo": "APAC, EMEA"},
+            {"id": 8, "jobGeo": "India"},
+            {"id": 9, "jobGeo": "Worldwide"},
+        ]
+
+        with patch(
+            "jobs.providers.jobicy.requests.get",
+            return_value=self.response(jobs),
+        ):
+            result = search_jobicy("python", "India", page=1, results_per_page=20)
+
+        self.assertEqual(
+            [item["id"] for item in result],
+            [3, 4, 7, 8, 9],
+        )
+
+    def test_non_india_jobs_do_not_fill_pages(self):
+        jobs = [
+            {"id": 1, "jobGeo": "USA"},
+            {"id": 2, "jobGeo": "APAC"},
+            {"id": 3, "jobGeo": "UK"},
+            {"id": 4, "jobGeo": "Anywhere"},
+            {"id": 5, "jobGeo": "APAC"},
+        ]
+
+        with patch(
+            "jobs.providers.jobicy.requests.get",
+            return_value=self.response(jobs),
+        ):
+            result = search_jobicy("python", "India", page=1, results_per_page=2)
+
+        self.assertEqual([item["id"] for item in result], [2, 4])
+
     def test_later_pages_slice_the_fetched_results(self):
-        jobs = [{"id": index} for index in range(1, 6)]
+        jobs = [{"id": index, "jobGeo": "APAC"} for index in range(1, 6)]
 
         with patch(
             "jobs.providers.jobicy.requests.get",
@@ -148,18 +192,27 @@ class JobicyProviderTests(SimpleTestCase):
         ) as get:
             result = search_jobicy("python", "India", page=2, results_per_page=2)
 
-        self.assertEqual(result, [{"id": 3}, {"id": 4}])
-        self.assertEqual(get.call_args.kwargs["params"]["count"], 4)
+        self.assertEqual(result, [{"id": 3, "jobGeo": "APAC"}, {"id": 4, "jobGeo": "APAC"}])
+        self.assertEqual(get.call_args.kwargs["params"]["count"], 100)
 
     def test_small_result_set_returns_empty_for_later_pages(self):
         with patch(
             "jobs.providers.jobicy.requests.get",
-            return_value=self.response([{"id": 1}]),
+            return_value=self.response([{"id": 1, "jobGeo": "APAC"}]),
         ):
             self.assertEqual(
                 search_jobicy("python", "India", page=2, results_per_page=20),
                 [],
             )
+
+    def test_india_eligibility_helper_accepts_regions_open_to_india(self):
+        for geo in ("India", "APAC", "Anywhere", "Worldwide", "APAC, EMEA", "india, singapore"):
+            with self.subTest(geo=geo):
+                self.assertTrue(is_india_eligible_job({"jobGeo": geo}))
+
+        for geo in ("USA", "UK", "Canada, USA", "Philippines", "Europe", ""):
+            with self.subTest(geo=geo):
+                self.assertFalse(is_india_eligible_job({"jobGeo": geo}))
 
     def test_invalid_json_is_reported(self):
         response = MagicMock()

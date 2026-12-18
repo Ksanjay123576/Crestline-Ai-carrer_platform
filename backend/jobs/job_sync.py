@@ -415,6 +415,23 @@ def normalize_jooble(item):
     }
 
 
+def format_jobicy_location(value):
+    cleaned = clean_text(value)
+    tokens = {
+        part.strip().lower()
+        for part in cleaned.replace(";", ",").split(",")
+        if part.strip()
+    }
+
+    if "india" in tokens:
+        return "India (Remote)"
+    if tokens & {"anywhere", "worldwide", "global"}:
+        return "Remote (Worldwide)"
+    if tokens & {"apac", "asia"}:
+        return "Remote (APAC, includes India)"
+    return cleaned
+
+
 def normalize_jobicy(item):
     job_types = item.get("jobType")
 
@@ -441,7 +458,7 @@ def normalize_jobicy(item):
         "external_id": str(item.get("id", "")),
         "title": clean_text(item.get("jobTitle")),
         "company_name": clean_text(item.get("companyName")),
-        "location": clean_text(item.get("jobGeo")),
+        "location": format_jobicy_location(item.get("jobGeo")),
         "description": clean_text(
             item.get("jobDescription") or item.get("jobExcerpt")
         ),

@@ -926,17 +926,30 @@ ASSESSMENTS = [
 from .question_bank_extra_a import QUESTIONS as _EXTRA_QUESTIONS_A
 from .question_bank_extra_b import QUESTIONS as _EXTRA_QUESTIONS_B
 from .question_bank_extra_c import QUESTIONS as _EXTRA_QUESTIONS_C
+from .question_bank_extra_d import QUESTIONS as _EXTRA_QUESTIONS_D
+from .question_bank_extra_e import QUESTIONS as _EXTRA_QUESTIONS_E
+from .question_bank_extra_f import QUESTIONS as _EXTRA_QUESTIONS_F
+from .question_bank_extra_g import QUESTIONS as _EXTRA_QUESTIONS_G
+from .question_bank_extra_h import QUESTIONS as _EXTRA_QUESTIONS_H
 
-_EXTRA_QUESTIONS = {
-    **_EXTRA_QUESTIONS_A,
-    **_EXTRA_QUESTIONS_B,
-    **_EXTRA_QUESTIONS_C,
-}
+# Each module contributes a batch of questions for some assessments, so
+# extend rather than overwrite when two modules cover the same title.
+_EXTRA_QUESTION_SETS = (
+    _EXTRA_QUESTIONS_A,
+    _EXTRA_QUESTIONS_B,
+    _EXTRA_QUESTIONS_C,
+    _EXTRA_QUESTIONS_D,
+    _EXTRA_QUESTIONS_E,
+    _EXTRA_QUESTIONS_F,
+    _EXTRA_QUESTIONS_G,
+    _EXTRA_QUESTIONS_H,
+)
 
 _ASSESSMENTS_BY_TITLE = {item["title"]: item for item in ASSESSMENTS}
 
-for _title, _questions in _EXTRA_QUESTIONS.items():
-    _ASSESSMENTS_BY_TITLE[_title]["questions"].extend(_questions)
+for _extra_questions in _EXTRA_QUESTION_SETS:
+    for _title, _questions in _extra_questions.items():
+        _ASSESSMENTS_BY_TITLE[_title]["questions"].extend(_questions)
 
 
 def prepared_assessments():

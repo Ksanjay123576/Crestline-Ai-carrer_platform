@@ -66,9 +66,9 @@ export default function Assessments() {
   const weakTopics = performance?.topics?.filter((topic) => topic.percentage < 70) || [];
 
   const startTest = (testId, level) => {
-    const query = level ? `?difficulty=${level}` : "";
+    if (!level) return;
 
-    navigate(`/assessments/${testId}/take${query}`);
+    navigate(`/assessments/${testId}/take?difficulty=${level}`);
   };
 
   return (
@@ -88,9 +88,9 @@ export default function Assessments() {
         <p className="pt-eyebrow">PRACTICE</p>
         <h1>Practice tests</h1>
         <p className="pt-intro">
-          Timed multiple-choice tests with explanations for every answer. Pick
-          Easy, Medium or Hard for 25 questions at that level, or take a mixed
-          test with a balanced set drawn fresh from the whole question bank.
+          Every topic has three separate tests: Easy, Medium and Hard. Pick a
+          level to get 25 questions at exactly that level, with explanations
+          for every answer. Retakes draw a fresh set of questions.
         </p>
 
         {error && <div className="pt-message pt-message-error">{error}</div>}
@@ -201,7 +201,9 @@ export default function Assessments() {
                     <div className="pt-tags">
                       <span className="pt-tag">{test.category}</span>
                       <span className={`pt-tag level-${test.difficulty}`}>
-                        {DIFFICULTY_LABELS[test.difficulty]}
+                        {test.difficulty_levels?.length > 1
+                          ? `${test.difficulty_levels.length} levels`
+                          : DIFFICULTY_LABELS[test.difficulty]}
                       </span>
                     </div>
 
@@ -209,25 +211,32 @@ export default function Assessments() {
                     <p>{test.description}</p>
 
                     {test.difficulty_levels?.length > 0 && (
-                      <div
-                        className="pt-levels"
-                        aria-label={`Start ${test.title} at a difficulty level`}
-                      >
-                        {test.difficulty_levels.map((level) => (
-                          <button
-                            key={level}
-                            type="button"
-                            className={`pt-level-button level-${level}`}
-                            onClick={() => startTest(test.id, level)}
-                            aria-label={`Start ${DIFFICULTY_LABELS[level]} test with ${test.difficulty_counts?.[level] ?? 0} questions`}
-                          >
-                            {DIFFICULTY_LABELS[level]}
-                            <small>
-                              {test.difficulty_counts?.[level] ?? 0} Qs
-                            </small>
-                          </button>
-                        ))}
-                      </div>
+                      <>
+                        <div className="pt-level-heading">Choose a level</div>
+                        <div
+                          className="pt-levels"
+                          aria-label={`Start ${test.title} at a difficulty level`}
+                        >
+                          {test.difficulty_levels.map((level) => (
+                            <button
+                              key={level}
+                              type="button"
+                              className={`pt-level-button level-${level}`}
+                              onClick={() => startTest(test.id, level)}
+                              aria-label={`Start ${DIFFICULTY_LABELS[level]} test with ${test.difficulty_counts?.[level] ?? 0} questions`}
+                            >
+                              {DIFFICULTY_LABELS[level]}
+                              <small>
+                                {Math.min(
+                                  test.difficulty_counts?.[level] ?? 0,
+                                  25
+                                )}{" "}
+                                Qs
+                              </small>
+                            </button>
+                          ))}
+                        </div>
+                      </>
                     )}
 
                     <div className="pt-meta">
@@ -244,14 +253,6 @@ export default function Assessments() {
                         </span>
                       )}
                     </div>
-
-                    <button
-                      type="button"
-                      className="pt-button"
-                      onClick={() => startTest(test.id)}
-                    >
-                      {test.my_attempts > 0 ? "Mixed retake" : "Start mixed test"}
-                    </button>
                   </article>
                 ))}
               </div>

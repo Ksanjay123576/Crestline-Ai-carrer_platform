@@ -80,9 +80,22 @@ class QuestionBankTests(SimpleTestCase):
 
             self.assertEqual(
                 levels,
-                collections.Counter({"easy": 25, "medium": 25, "hard": 25}),
+                collections.Counter({"easy": 50, "medium": 50, "hard": 50}),
                 item["title"],
             )
+
+    def test_question_texts_are_unique_across_the_whole_bank(self):
+        texts = [
+            question["text"]
+            for item in ASSESSMENTS
+            for question in item["questions"]
+        ]
+        duplicates = [
+            text for text, count in collections.Counter(texts).items()
+            if count > 1
+        ]
+
+        self.assertEqual(duplicates, [])
 
     def test_topics_are_broad_enough_to_mean_something(self):
         for item in ASSESSMENTS:
@@ -492,7 +505,7 @@ class LevelSelectionTests(PracticeTestCase):
 
         order = 1
         for level in ("easy", "medium", "hard"):
-            for _ in range(PRACTICE_QUESTION_COUNT):
+            for _ in range(PRACTICE_QUESTION_COUNT * 2):
                 self.question(
                     self.leveled,
                     order,
@@ -528,6 +541,26 @@ class LevelSelectionTests(PracticeTestCase):
                 self.assertEqual(
                     AssessmentAttempt.objects.get(pk=response.data["attempt_id"]).difficulty,
                     level,
+                )
+
+    def test_retaking_a_level_gives_a_completely_fresh_set(self):
+        for level in ("easy", "medium", "hard"):
+            with self.subTest(level=level):
+                first = self.start_level(level)
+                self.assertEqual(first.status_code, 201)
+                self.submit(first.data["attempt_id"], [])
+
+                second = self.start_level(level)
+                self.assertEqual(second.status_code, 201)
+
+                first_ids = {question["id"] for question in first.data["questions"]}
+                second_ids = {question["id"] for question in second.data["questions"]}
+
+                self.assertEqual(len(second_ids), 25)
+                self.assertEqual(first_ids & second_ids, set())
+                self.assertEqual(
+                    {question["difficulty"] for question in second.data["questions"]},
+                    {level},
                 )
 
     def test_invalid_difficulty_is_rejected(self):

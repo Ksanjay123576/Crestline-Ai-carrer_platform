@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Clock } from "lucide-react";
 
 import api from "../api/axios";
@@ -61,12 +61,14 @@ export default function TakeAssessment() {
   const endsAt = useRef(null);
   const submittedRef = useRef(false);
 
-  // Start (or resume) the attempt.
+  // Start (or resume) the attempt at the chosen level.
   useEffect(() => {
+    if (!level) return undefined;
+
     let cancelled = false;
 
     api
-      .post(`/assessments/${assessmentId}/start/`, level ? { difficulty: level } : {})
+      .post(`/assessments/${assessmentId}/start/`, { difficulty: level })
       .then((response) => {
         if (cancelled) return;
 
@@ -178,6 +180,10 @@ export default function TakeAssessment() {
     sessionStorage.setItem(draftKey(attemptId), JSON.stringify(next));
   };
 
+  if (!level) {
+    return <Navigate to="/assessments" replace />;
+  }
+
   if (startError) {
     return (
       <div className="pt-page">
@@ -228,9 +234,7 @@ export default function TakeAssessment() {
         <div>
           <strong>{attempt.assessment_title}</strong>
           <span>
-            {attempt.difficulty
-              ? `${DIFFICULTY_LABELS[attempt.difficulty]} level`
-              : "Mixed test"}
+            {DIFFICULTY_LABELS[attempt.difficulty] || DIFFICULTY_LABELS[level]} level
             {" · "}
             {answeredCount} of {questions.length} answered
             {attempt.resumed ? " · resumed" : ""}

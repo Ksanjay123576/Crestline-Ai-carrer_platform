@@ -17,7 +17,7 @@ const FEATURES = [
   {
     icon: BriefcaseBusiness,
     title: "Real, current jobs",
-    text: "Openings from Adzuna, Jooble and Jobicy, refreshed every day. Every job shows where it came from and when it was posted, and applying happens on the provider's page.",
+    text: "Openings from Adzuna, Jooble and Jobicy, refreshed every day. Jobicy listings are filtered to roles open to India. Every job shows where it came from and when it was posted, and applying happens on the provider's page.",
   },
   {
     icon: Gauge,
@@ -32,7 +32,7 @@ const FEATURES = [
   {
     icon: ListChecks,
     title: "Practice tests",
-    text: "Timed multiple-choice tests in Python, SQL, Django, JavaScript, algorithms, aptitude and IT support. Choose Easy, Medium or Hard for 25 questions at that level, or take a mixed set. Every answer is explained, and you get a score for each topic.",
+    text: "Timed multiple-choice tests in Python, SQL, Django, JavaScript, algorithms, aptitude and IT support. Choose Easy, Medium or Hard for 25 questions at that exact level, and every retake draws a fresh set. Every answer is explained, and you get a score for each topic.",
   },
   {
     icon: Bookmark,

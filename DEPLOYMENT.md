@@ -97,7 +97,7 @@ In your repository: *Settings -> Secrets and variables -> Actions*.
 
 Secrets: `DJANGO_SECRET_KEY` (any long random text), `DB_NAME`, `DB_USER`,
 `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JOOBLE_API_KEY`.
-Jobicy needs no secret; the sync fetches it automatically.
+Jobicy needs no secret; the sync fetches it automatically and keeps only listings that are open to candidates in India.
 
 Variable (optional): `JOB_SYNC_KEYWORDS` and `JOB_SYNC_LOCATIONS`, comma separated. If either is unset, the defaults in `backend/config/settings.py` are used.
 

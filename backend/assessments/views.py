@@ -29,24 +29,10 @@ from .serializers import (
 )
 
 
-def select_practice_questions(
-    questions,
-    total=PRACTICE_QUESTION_COUNT,
-    previous_ids=None,
-):
-    """
-    Draw a fresh set for one attempt.
-
-    Tests smaller than `total` use every question. Larger banks are sampled
-    with a balanced mix of difficulty levels (easy, medium and hard), so
-    every attempt includes each level the bank offers. The new set is also
-    guaranteed not to repeat the previous attempt's set exactly, so
-    retaking a test always brings something new.
-    """
-    questions = list(questions)
-
-    if len(questions) <= total:
-        return questions
+def _balanced_sample(questions, total):
+    """Sample `total` questions, rotating through every difficulty level."""
+    if total <= 0:
+        return []
 
     pools = {}
 
@@ -64,8 +50,6 @@ def select_practice_questions(
     for pool in pools.values():
         random.shuffle(pool)
 
-    # Take one question from each level in turn so the set is balanced and
-    # every available level is represented whenever `total` allows it.
     selected = []
 
     while len(selected) < total and any(pools[level] for level in levels):
@@ -76,17 +60,41 @@ def select_practice_questions(
             if pools[level]:
                 selected.append(pools[level].pop())
 
-    selected_ids = {question.id for question in selected}
+    return selected
+
+
+def select_practice_questions(
+    questions,
+    total=PRACTICE_QUESTION_COUNT,
+    previous_ids=None,
+):
+    """
+    Draw a fresh set for one attempt.
+
+    Questions from the previous attempt are avoided first, so with a
+    two-set bank every level retake is a completely new set of questions.
+    When the bank is smaller than two sets, the available unseen questions
+    are included and the rest are filled from the remaining bank. Larger
+    mixed banks are sampled with a balanced mix of difficulty levels.
+    """
+    questions = list(questions)
     previous = set(previous_ids or [])
 
-    if previous and selected_ids == previous:
-        outside = [
-            question for question in questions
-            if question.id not in selected_ids
-        ]
+    if len(questions) <= total:
+        return questions
 
-        if outside:
-            selected[random.randrange(len(selected))] = random.choice(outside)
+    fresh = [question for question in questions if question.id not in previous]
+
+    if len(fresh) >= total:
+        selected = _balanced_sample(fresh, total)
+    else:
+        selected = list(fresh)
+        random.shuffle(selected)
+        remaining = [
+            question for question in questions
+            if question.id in previous
+        ]
+        selected.extend(_balanced_sample(remaining, total - len(selected)))
 
     random.shuffle(selected)
     return selected
@@ -258,9 +266,15 @@ class StartAssessmentView(APIView):
         resumed = current is not None
 
         if current is None:
+            # Avoid repeating questions from the last attempt at the same
+            # level (including legacy mixed attempts when difficulty is "").
             previous = (
                 AssessmentAttempt.objects
-                .filter(user=request.user, assessment=assessment)
+                .filter(
+                    user=request.user,
+                    assessment=assessment,
+                    difficulty=attempt_level,
+                )
                 .order_by("-started_at")
                 .only("question_ids")
                 .first()
@@ -274,7 +288,7 @@ class StartAssessmentView(APIView):
             current = AssessmentAttempt.objects.create(
                 user=request.user,
                 assessment=assessment,
-                difficulty=requested_difficulty or "",
+                difficulty=attempt_level,
                 total_points=sum(question.points for question in selected),
                 question_ids=[question.id for question in selected],
             )
