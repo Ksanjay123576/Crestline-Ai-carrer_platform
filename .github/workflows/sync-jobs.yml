@@ -33,6 +33,24 @@ jobs:
       JOB_SYNC_LOCATIONS: "${{ vars.JOB_SYNC_LOCATIONS || 'India' }}"
     steps:
       - uses: actions/checkout@v4
+      - name: Check required repository secrets
+        env:
+          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+        run: |
+          missing=()
+          for name in DJANGO_SECRET_KEY DB_NAME DB_USER DB_PASSWORD DB_HOST DB_PORT; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing GitHub Actions secrets: ${missing[*]}. Add them under Settings > Secrets and variables > Actions."
+            echo "Use the TiDB Cloud connection values from the Render crestline-api environment."
+            exit 1
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
