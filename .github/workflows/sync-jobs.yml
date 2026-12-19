@@ -21,7 +21,9 @@ jobs:
       DB_USER: ${{ secrets.DB_USER }}
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
       DB_HOST: ${{ secrets.DB_HOST }}
-      DB_PORT: ${{ secrets.DB_PORT }}
+      # TiDB Cloud's MySQL port is 4000; keep the workflow working even if
+      # the optional DB_PORT repository secret was not created.
+      DB_PORT: ${{ secrets.DB_PORT || '4000' }}
       DB_SSL_CA: /etc/ssl/certs/ca-certificates.crt
       ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
       ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
@@ -40,10 +42,10 @@ jobs:
           DB_USER: ${{ secrets.DB_USER }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           DB_HOST: ${{ secrets.DB_HOST }}
-          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_PORT: ${{ secrets.DB_PORT || '4000' }}
         run: |
           missing=()
-          for name in DJANGO_SECRET_KEY DB_NAME DB_USER DB_PASSWORD DB_HOST DB_PORT; do
+          for name in DJANGO_SECRET_KEY DB_NAME DB_USER DB_PASSWORD DB_HOST; do
             if [ -z "${!name}" ]; then missing+=("$name"); fi
           done
           if [ "${#missing[@]}" -gt 0 ]; then
