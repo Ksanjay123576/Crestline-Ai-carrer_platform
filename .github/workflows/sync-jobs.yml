@@ -59,4 +59,39 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
+      - name: Check database connectivity
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT || '4000' }}
+        run: |
+          python - <<'PY'
+          import ipaddress, os, socket
+
+          raw_host = os.environ.get("DB_HOST", "")
+          host = raw_host.strip()
+          port = int((os.environ.get("DB_PORT") or "4000").strip())
+          print("db_port:", port)
+          print("host_length:", len(raw_host), "trimmed:", host == raw_host)
+          print("host_has_protocol:", "://" in host, "host_has_colon:", ":" in host)
+          try:
+              infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+          except OSError as exc:
+              print("dns_error:", type(exc).__name__)
+              raise SystemExit(1)
+          addresses = sorted({info[4][0] for info in infos})
+          ipv4 = [a for a in addresses if ":" not in a]
+          ipv6 = [a for a in addresses if ":" in a]
+          private = [a for a in addresses if ipaddress.ip_address(a.split("%")[0]).is_private]
+          print("dns_records:", len(addresses), "ipv4:", len(ipv4), "ipv6:", len(ipv6), "private:", len(private))
+          sock = socket.socket(socket.AF_INET if ipv4 else socket.AF_INET6, socket.SOCK_STREAM)
+          sock.settimeout(10)
+          try:
+              sock.connect((ipv4[0] if ipv4 else ipv6[0], port))
+              print("tcp_connect: ok")
+          except OSError as exc:
+              print("tcp_connect_error:", type(exc).__name__, "errno:", getattr(exc, "errno", None))
+              raise SystemExit(1)
+          finally:
+              sock.close()
+          PY
       - run: python manage.py sync_jobs
