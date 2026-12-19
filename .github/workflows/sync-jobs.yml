@@ -61,6 +61,10 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Check database connectivity
         env:
+          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           DB_HOST: ${{ secrets.DB_HOST }}
           DB_PORT: ${{ secrets.DB_PORT || '4000' }}
         run: |
@@ -70,8 +74,10 @@ jobs:
           raw_host = os.environ.get("DB_HOST", "")
           host = raw_host.strip()
           port = int((os.environ.get("DB_PORT") or "4000").strip())
+          for name in ("DJANGO_SECRET_KEY", "DB_NAME", "DB_USER", "DB_PASSWORD"):
+              print(f"{name.lower()}_length:", len(os.environ.get(name, "").strip()))
           print("db_port:", port)
-          print("host_length:", len(raw_host), "trimmed:", host == raw_host)
+          print("host_length:", len(raw_host), "trimmed:", host == raw_host, "digits_only:", host.isdigit())
           print("host_has_protocol:", "://" in host, "host_has_colon:", ":" in host)
           try:
               infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
