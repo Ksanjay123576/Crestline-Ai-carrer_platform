@@ -1,57 +1,117 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
-import api, { API_BASE_URL } from "../api/axios";
+import api, {
+  ACCESS_TOKEN_KEY,
+  API_BASE_URL,
+  REFRESH_TOKEN_KEY,
+  REQUEST_TIMEOUT_MS,
+  clearStoredTokens,
+  setStoredTokens,
+} from "../api/axios";
 import { AuthContext } from "./useAuth";
+
+function readStoredSession() {
+  return {
+    access: localStorage.getItem(ACCESS_TOKEN_KEY),
+    refresh: localStorage.getItem(REFRESH_TOKEN_KEY),
+  };
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // Only wait for a profile request when a stored session exists.
+  const [loading, setLoading] = useState(() => {
+    const { access, refresh } = readStoredSession();
+    return Boolean(access && refresh);
+  });
+
+  // Bumped whenever the session is replaced or cleared. Responses that
+  // belong to an older session are ignored, so an old profile request can
+  // never overwrite a new user's account.
+  const sessionVersion = useRef(0);
+
+  const resetSession = useCallback(() => {
+    sessionVersion.current += 1;
+    clearStoredTokens();
+    setUser(null);
+    // Any stored-session bootstrap is now finished or irrelevant.
+    setLoading(false);
+  }, []);
 
   const fetchProfile = useCallback(async () => {
+    const version = sessionVersion.current;
     const { data } = await api.get("/users/profile/");
-    setUser(data);
+
+    if (version === sessionVersion.current) {
+      setUser(data);
+    }
+
     return data;
   }, []);
 
   useEffect(() => {
-    const initializeAuth = async () => {
-      const access = localStorage.getItem("crestline_access");
-      const refresh = localStorage.getItem("crestline_refresh");
+    let cancelled = false;
+    const version = sessionVersion.current;
+    const { access, refresh } = readStoredSession();
 
-      if (!access || !refresh) {
-        setLoading(false);
-        return;
-      }
+    if (!access || !refresh) {
+      // Clear half-written sessions from an interrupted login/logout.
+      if (access || refresh) clearStoredTokens();
+      return undefined;
+    }
 
-      try {
-        await fetchProfile();
-      } catch {
-        localStorage.removeItem("crestline_access");
-        localStorage.removeItem("crestline_refresh");
-        setUser(null);
-      } finally {
-        setLoading(false);
-      }
+    api
+      .get("/users/profile/")
+      .then(({ data }) => {
+        if (!cancelled && version === sessionVersion.current) {
+          setUser(data);
+        }
+      })
+      .catch(() => {
+        // Only clear the stored tokens if this is still the same session.
+        // Registering or signing in while this request was in flight must
+        // not delete the new user's tokens.
+        if (!cancelled && version === sessionVersion.current) {
+          clearStoredTokens();
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
     };
-
-    initializeAuth();
-  }, [fetchProfile]);
+  }, []);
 
   const login = async (credentials) => {
+    // Drop any previous user's session before sending the login request.
+    resetSession();
+    const version = sessionVersion.current;
+
     const { data } = await axios.post(
       `${API_BASE_URL}/users/login/`,
-      credentials
+      credentials,
+      { timeout: REQUEST_TIMEOUT_MS }
     );
 
-    localStorage.setItem("crestline_access", data.access);
-    localStorage.setItem("crestline_refresh", data.refresh);
+    if (version !== sessionVersion.current) {
+      throw new Error("Login was interrupted by another session change.");
+    }
+
+    setStoredTokens({ access: data.access, refresh: data.refresh });
 
     try {
-      await fetchProfile();
+      const { data: profile } = await api.get("/users/profile/");
+
+      if (version !== sessionVersion.current) {
+        throw new Error("Session changed while loading the profile.");
+      }
+
+      setUser(profile);
     } catch (error) {
-      localStorage.removeItem("crestline_access");
-      localStorage.removeItem("crestline_refresh");
-      setUser(null);
+      if (version === sessionVersion.current) resetSession();
       throw error;
     }
 
@@ -59,27 +119,51 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (details) => {
-    const { data } = await api.post("/users/register/", details);
+    // A new account must never inherit the previous user's tokens.
+    resetSession();
+
+    const { data } = await axios.post(
+      `${API_BASE_URL}/users/register/`,
+      details,
+      { timeout: REQUEST_TIMEOUT_MS }
+    );
+
     return data;
   };
 
   const logout = async () => {
-    const refresh = localStorage.getItem("crestline_refresh");
+    const access = localStorage.getItem(ACCESS_TOKEN_KEY);
+    const refresh = localStorage.getItem(REFRESH_TOKEN_KEY);
 
-    try {
-      if (refresh) {
-        await api.post("/users/logout/", { refresh });
-      }
-    } finally {
-      localStorage.removeItem("crestline_access");
-      localStorage.removeItem("crestline_refresh");
-      setUser(null);
+    // Sign out locally first so the UI never waits on a sleeping API.
+    resetSession();
+
+    if (access && refresh) {
+      // Best-effort server logout to blacklist the refresh token.
+      axios
+        .post(
+          `${API_BASE_URL}/users/logout/`,
+          { refresh },
+          {
+            headers: { Authorization: `Bearer ${access}` },
+            timeout: 10_000,
+          }
+        )
+        .catch(() => {});
     }
   };
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, logout, fetchProfile }}
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        logout,
+        fetchProfile,
+        resetSession,
+      }}
     >
       {children}
     </AuthContext.Provider>

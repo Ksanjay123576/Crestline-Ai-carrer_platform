@@ -3,6 +3,22 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { LockKeyhole, UserRound } from "lucide-react";
 
+function loginErrorMessage(err) {
+  if (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT") {
+    return "The server is taking too long to respond. Please try again in a moment.";
+  }
+
+  if (!err.response) {
+    return "Cannot reach the server. Check your connection and try again.";
+  }
+
+  if (err.response.status === 401) {
+    return "Incorrect username or password. If you just signed up, use the exact username and password you registered with.";
+  }
+
+  return err.response.data?.detail || "Unable to log in. Please try again.";
+}
+
 export default function Login() {
   const { login } = useAuth();
   const location = useLocation();
@@ -29,10 +45,7 @@ export default function Login() {
       await login(form);
       navigate("/dashboard", { replace: true });
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-          "Unable to log in. Check your username and password."
-      );
+      setError(loginErrorMessage(err));
     } finally {
       setSubmitting(false);
     }

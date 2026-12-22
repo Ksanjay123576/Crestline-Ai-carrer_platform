@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, FileText, LogOut } from "lucide-react";
 
-import api from "../api/axios";
+import api, { setStoredTokens } from "../api/axios";
 import { useAuth } from "../context/useAuth";
 import "./Profile.css";
 
@@ -120,8 +120,7 @@ export default function Profile() {
       });
 
       // The server signed out every other device; keep this one signed in.
-      localStorage.setItem("crestline_access", data.access);
-      localStorage.setItem("crestline_refresh", data.refresh);
+      setStoredTokens({ access: data.access, refresh: data.refresh });
 
       setPasswords({
         current_password: "",

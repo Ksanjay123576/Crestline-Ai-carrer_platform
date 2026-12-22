@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 
 export default function Register() {
-  const { register } = useAuth();
+  const { register, resetSession } = useAuth();
   const navigate = useNavigate();
+
+  // Opening sign-up always starts a fresh session. A previous user's tokens
+  // must never stay behind to reopen their account after registering.
+  useEffect(() => {
+    resetSession();
+  }, [resetSession]);
 
   const [form, setForm] = useState({
     username: "",
@@ -35,15 +41,25 @@ export default function Register() {
     } catch (err) {
       const data = err.response?.data;
 
-      setError(
-        data
-          ? Object.entries(data)
-              .map(([field, messages]) =>
-                `${field}: ${Array.isArray(messages) ? messages.join(", ") : messages}`
-              )
-              .join(" | ")
-          : "Registration failed. Please try again."
-      );
+      if (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT") {
+        setError(
+          "The server is taking too long to respond. Please try again in a moment."
+        );
+      } else if (!err.response) {
+        setError(
+          "Cannot reach the server. Check your connection and try again."
+        );
+      } else {
+        setError(
+          data
+            ? Object.entries(data)
+                .map(([field, messages]) =>
+                  `${field}: ${Array.isArray(messages) ? messages.join(", ") : messages}`
+                )
+                .join(" | ")
+            : "Registration failed. Please try again."
+        );
+      }
     } finally {
       setSubmitting(false);
     }
